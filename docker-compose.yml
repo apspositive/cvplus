@@ -1,0 +1,39 @@
+version: "3.9"
+
+# Optional containerised way to run the whole stack.
+# The recommended local workflow is ./scripts/setup.sh + ./scripts/dev.sh.
+
+services:
+  converter:
+    build: ./services/converter
+    ports:
+      - "8000:8000"
+    environment:
+      CONVERTER_PORT: "8000"
+    volumes:
+      - ./services/converter:/app
+
+  api:
+    build: ./apps/api
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: "4000"
+      DATA_DIR: "/data"
+      CONVERTER_URL: "http://converter:8000"
+      CLOUD_PROVIDER: "local"
+      CLOUD_LOCAL_DIR: "/data/cloud"
+    volumes:
+      - cvgood-data:/data
+    depends_on:
+      - converter
+
+  web:
+    build: ./apps/web
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+volumes:
+  cvgood-data:

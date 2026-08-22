@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "CVgood",
+    "slug": "cvgood",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "cvgood",
+    "newArchEnabled": true,
+    "plugins": ["expo-secure-store", "expo-document-picker"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.cvgood.app",
+      "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true }
+      }
+    },
+    "android": {
+      "package": "dev.cvgood.app",
+      "usesCleartextTraffic": true
+    }
+  }
+}

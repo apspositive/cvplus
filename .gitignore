@@ -1,0 +1,29 @@
+node_modules/
+dist/
+build/
+coverage/
+*.local
+.env
+.env.*
+!.env.example
+
+# Runtime data
+data/
+services/converter/.venv/
+services/converter/__pycache__/
+services/converter/**/__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+.DS_Store
+*.log
+
+# Expo / React Native
+apps/mobile/.expo/
+apps/mobile/dist/
+apps/mobile/.expo-shared/
+apps/mobile/expo-env.d.ts
+ios/
+android/

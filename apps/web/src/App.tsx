@@ -1,0 +1,157 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import CatalogueView from "./components/CatalogueView";
+import WorkspaceView from "./components/WorkspaceView";
+import SettingsModal from "./components/SettingsModal";
+import ConfirmDialog from "./components/ConfirmDialog";
+import ToastContainer from "./components/Toast";
+import LoginPage from "./pages/LoginPage";
+import HRSearchPage from "./pages/HRSearchPage";
+import MessagesPage from "./pages/MessagesPage";
+import ProfileDialog from "./components/ProfileDialog";
+import ThemeMenu from "./components/ThemeMenu";
+import { Badge, Logo } from "@cvgood/ui";
+import { setUnauthorizedHandler } from "./api/client";
+import { useStore } from "./store/useStore";
+
+/** Global shell: auth guard, header with role-aware nav, routes, modals. */
+export default function App() {
+  const user = useStore((s) => s.user);
+  const authLoaded = useStore((s) => s.authLoaded);
+  const loadMe = useStore((s) => s.loadMe);
+  const logout = useStore((s) => s.logout);
+  const conversations = useStore((s) => s.conversations);
+  const loadConversations = useStore((s) => s.loadConversations);
+  const settingsOpen = useStore((s) => s.settingsOpen);
+  const current = useStore((s) => s.current);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  /* Restore the session on first load. */
+  useEffect(() => {
+    void loadMe();
+  }, [loadMe]);
+
+  /* When a session dies mid-use, bounce to the login page. */
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      useStore.setState({ user: null, authLoaded: true, conversations: [], thread: null });
+      navigate("/login", { replace: true });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [navigate]);
+
+  /* Load conversations for the header badge while signed in. */
+  useEffect(() => {
+    if (user) void loadConversations();
+  }, [user, loadConversations]);
+
+  const unreadTotal = useMemo(() => conversations.reduce((acc, c) => acc + c.unread, 0), [conversations]);
+  const isHr = user?.role === "hr" || user?.role === "admin";
+  const onLogin = location.pathname === "/login";
+
+  if (!authLoaded) {
+    return (
+      <div className="pane-empty app-loading">
+        <p>Loading…</p>
+      </div>
+    );
+  }
+
+  /* Authentication gate: every page except /login requires a session. */
+  if (!user && !onLogin) {
+    return <Navigate to="/login" replace />;
+  }
+  if (user && onLogin) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <Link to="/" className="app-brand">
+          <Logo size={22} />
+          <span>CVgood</span>
+        </Link>
+        <span className="app-tagline">Document workspace</span>
+        {user && (
+          <nav className="app-nav">
+            <Link to="/" className="nav-link">
+              Catalogue
+            </Link>
+            {isHr && (
+              <Link to="/hr/candidates" className="nav-link">
+                HR search
+              </Link>
+            )}
+            <Link to="/messages" className="nav-link">
+              Messages
+              {unreadTotal > 0 && <span className="badge badge-unread">{unreadTotal}</span>}
+            </Link>
+          </nav>
+        )}
+        <ThemeMenu />
+        {user && (
+          <div className="user-menu">
+            <button className="user-chip" onClick={() => setProfileOpen((v) => !v)} title="Account">
+              <span className="user-name">{user.name}</span>
+              <Badge variant="role" role={user.role}>
+                {user.role}
+              </Badge>
+            </button>
+            {profileOpen && (
+              <>
+                <div className="menu-backdrop" onClick={() => setProfileOpen(false)} />
+                <div className="menu menu-right">
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      navigate("/messages");
+                    }}
+                  >
+                    Messages
+                  </button>
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setProfileOpen(true);
+                    }}
+                  >
+                    Edit profile
+                  </button>
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      void logout().then(() => navigate("/login", { replace: true }));
+                    }}
+                  >
+                    Log out
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </header>
+      <main className="app-main">
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/" element={<CatalogueView />} />
+          <Route path="/project/:id" element={<WorkspaceView />} />
+          <Route path="/hr/candidates" element={<HRSearchPage />} />
+          <Route path="/messages" element={<MessagesPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      {profileOpen && user && <ProfileDialog user={user} onClose={() => setProfileOpen(false)} />}
+      {settingsOpen && <SettingsModal currentProjectId={current?.meta.id} />}
+      <ConfirmDialog />
+      <ToastContainer />
+    </div>
+  );
+}

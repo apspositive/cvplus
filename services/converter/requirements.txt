@@ -1,0 +1,13 @@
+# Python 3.9+ compatible. Install with: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+fastapi==0.115.6
+uvicorn==0.32.1
+watchfiles==0.24.0
+pydantic==2.10.3
+python-multipart==0.0.17
+pypdf==5.1.0
+pdfminer.six==20251107
+reportlab==4.2.5
+Markdown==3.7
+html2text==2024.2.26
+pytest==8.3.4
+httpx==0.28.1

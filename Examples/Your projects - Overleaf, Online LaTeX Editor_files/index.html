@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<!-- saved from url=(0049)https://code.gist.build/renderer/0.9.0/index.html -->
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <style data-cio-original="
+      html::-webkit-scrollbar {
+        display: none;
+      }
+      html {
+        scrollbar-width: none;
+      }
+      body {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        -khtml-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+      }
+
+      :where(.cio-message-visible) {
+        display: block;
+      }
+      :where(.cio-message-hidden) {
+        display: none;
+      }
+    ">
+      html::-webkit-scrollbar {
+        display: none;
+      }
+      html {
+        scrollbar-width: none;
+      }
+      body {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        -khtml-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+      }
+
+      :where(.cio-message-visible) {
+        display: block;
+      }
+      :where(.cio-message-hidden) {
+        display: none;
+      }
+    </style>
+  <script type="text/javascript" src="./pako_inflate.min.js"></script>
+      
+      <!-- Recommended viewport to ensure in-apps scale properly across devices -->
+      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+      <meta name="color-scheme" content="normal">
+      <title></title>
+      <style data-cio-original="
+        :root {
+          color-scheme: normal;
+        }
+
+        html {
+          overscroll-behavior: none; /* Recommended for mobile use to prevent gestures from moving the in-app off screen */
+          cursor: default;
+        }
+        body {
+          font-family: Arial, sans-serif;
+          margin: 0;
+          -webkit-font-smoothing: antialiased;
+          -moz-osx-font-smoothing: grayscale;
+        }
+      ">
+        :root {
+          color-scheme: normal;
+        }
+
+        html {
+          overscroll-behavior: none; /* Recommended for mobile use to prevent gestures from moving the in-app off screen */
+          cursor: default;
+        }
+        body {
+          font-family: Arial, sans-serif;
+          margin: 0;
+          -webkit-font-smoothing: antialiased;
+          -moz-osx-font-smoothing: grayscale;
+        }
+      </style>
+    <link href="./css" as="style" rel="preload" media="screen"><link media="screen" rel="stylesheet" href="./css"><link href="./css(1)" as="style" rel="preload" media="screen"><link media="screen" rel="stylesheet" href="./css(1)"><style data-cio-original=".c2kg0bi{line-height:1.5;font-family:Helvetica,sans-serif;}.c1g0j456{padding:0px 2px;}.c1pd51br{background:#0f271a;border-radius:12px;color:#ffffff;font-weight:400;padding:0px 10px;overflow:auto;opacity:1;box-sizing:border-box;}.c1r5rynm{box-sizing:border-box;vertical-align:middle;max-width:100%;width:24px;color:#ffffff;font-family:&#39;ABeeZee&#39;,sans-serif;}.cb6wtzf{margin:6px 6px 0px 0px;text-align:right;}.crf4h2l{font-size:21px;line-height:1.1;font-family:&#39;Noto Sans&#39;,sans-serif;font-weight:600;margin:8px 16px 0px 16px;}.c1g5skv9{color:#e7e9ee;font-size:14px;line-height:1.43;font-family:&#39;Noto Sans&#39;,sans-serif;margin:8px 16px 0px 16px;}.c1nknbxh{all:unset;cursor:pointer;display:inline-block;box-sizing:border-box;color:#edeff2;font-family:&#39;Noto Sans&#39;,sans-serif;font-size:14px;font-weight:600;text-align:left;text-decoration:none;line-height:2.5;padding:0px 16px;background:#1b222c;border:1px solid #ffffff;border-radius:20px 20px 20px 20px;}.c1q17tf8{text-align:left;margin:16px 12px;}">.c2kg0bi{line-height:1.5;font-family:Helvetica,sans-serif;}.c1g0j456{padding:0px 2px;}.c1pd51br{background:#0f271a;border-radius:12px;color:#ffffff;font-weight:400;padding:0px 10px;overflow:auto;opacity:1;box-sizing:border-box;}.c1r5rynm{box-sizing:border-box;vertical-align:middle;max-width:100%;width:24px;color:#ffffff;font-family:'ABeeZee',sans-serif;}.cb6wtzf{margin:6px 6px 0px 0px;text-align:right;}.crf4h2l{font-size:21px;line-height:1.1;font-family:'Noto Sans',sans-serif;font-weight:600;margin:8px 16px 0px 16px;}.c1g5skv9{color:#e7e9ee;font-size:14px;line-height:1.43;font-family:'Noto Sans',sans-serif;margin:8px 16px 0px 16px;}.c1nknbxh{all:unset;cursor:pointer;display:inline-block;box-sizing:border-box;color:#edeff2;font-family:'Noto Sans',sans-serif;font-size:14px;font-weight:600;text-align:left;text-decoration:none;line-height:2.5;padding:0px 16px;background:#1b222c;border:1px solid #ffffff;border-radius:20px 20px 20px 20px;}.c1q17tf8{text-align:left;margin:16px 12px;}</style><script type="text/javascript" src="./constants.js"></script><script type="text/javascript" src="./utils.js"></script><script type="text/javascript" src="./bridge.js"></script></head>
+  <body style="visibility: visible;">
+      <div class="c2kg0bi x-wrapper">
+        
+  
+  <div class="c1g0j456 cio-message-visible" data-message-name="new_library_tooltip1" data-message-display-type="tooltip" data-message-display-modal-position="center" data-message-display-overlay-position="topCenter" data-message-display-max-width="400" data-message-display-tooltip-target="a.ds-nav-page-switcher-item[href*=&quot;library&quot;]" data-message-display-tooltip-position="right" data-message-display-tooltip-arrow-color="#0f271a">
+    
+  <div class="c1pd51br chcmyku" style="overflow: hidden">
+    
+      
+
+    
+  <div class="cb6wtzf chcmyku">
+    <button onclick="message.dismiss({&quot;name&quot;:&quot;cio_library_tooltip_dismiss&quot;})" style="all: unset; cursor: pointer">
+      
+        
+          <img src="data:image/svg+xml,%3Csvg xmlns=&#39;http://www.w3.org/2000/svg&#39; width=&#39;10&#39; height=&#39;6&#39; viewBox=&#39;0 0 16 16&#39;%3E%3Cpath stroke=&#39;%23ffffff&#39; stroke-width=&#39;2&#39; stroke-linecap=&#39;round&#39; d=&#39;M2 2l12 12M14 2L2 14&#39;/%3E%3C/svg%3E" alt="Close button" class="c1r5rynm chcmyku">
+        
+      </button>
+  </div>
+
+    <div>
+    <div style="display:inline-block;background:#f9d38f;color:#000000;font-family:&#39;DM Mono&#39;,monospace;font-size:14px;padding:4px 10px;border-radius:10px;margin-left:16px;">{new: Library}</div>
+  </div>
+  
+
+    
+  
+  <h2 class="crf4h2l">Manage references in one place</h2>
+
+    
+  <p class="c1g5skv9">
+    Add a reference in your Library, then cite it across all your projects with <strong><code>\cite{}</code></strong>.
+  </p>
+
+    
+  <div class="c1q17tf8">
+    <button type="button" onclick="message.dismiss({&quot;name&quot;:&quot;cio_library_tooltip1_gotit&quot;})" class="c1nknbxh c1tuz7x0">
+      Got it
+    </button>
+  </div>
+
+  
+    
+  </div>
+  </div>
+
+      </div>
+      
+        <script>
+          // Capture all anchor clicks and prevent default behavior.
+          // Instead, fire the event over the message bridge
+          document.addEventListener('click', (event) => {
+            const anchor = findAnchor(event.target);
+
+            if (anchor) {
+              event.preventDefault();
+
+              // Prepare options for message.openUrl
+              const options = {
+                target: anchor.target ?? '_self', // Use target attribute or default to _self
+                name: clip(anchor.getAttribute('data-tracked-name') ?? anchor.href, 100),
+              };
+
+              // Add rel attribute to options if it exists
+              if (anchor.rel) {
+                options.rel = anchor.rel;
+              }
+
+              // Fire across the message bridge
+              message.openUrl(anchor.href, options);
+            }
+          });
+
+          function findAnchor(node) {
+            while (node && node.nodeName.toUpperCase() !== 'A') {
+              node = node.parentNode; // SVG <a> elements have a lowercase name
+            }
+            return node;
+          }
+
+          function clip(str, n) {
+            if (typeof str !== 'string') {
+              return '';
+            }
+
+            return str.length > n ? str.substring(0, n) : str;
+          }
+        </script>
+      
+  </body></html>
