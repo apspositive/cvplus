@@ -90,6 +90,51 @@ function normalize(path: string): string {
   return path.startsWith("/api") ? path : `/api${path}`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Bounded requests                                                    */
+/* ------------------------------------------------------------------ */
+
+/** Default timeout for a single API request. Generous, but a hung server
+ *  must not leave the UI spinning forever. */
+const DEFAULT_TIMEOUT_MS = 25_000;
+/** Longer budget for slow operations (document conversion, big downloads). */
+const LONG_TIMEOUT_MS = 120_000;
+/** A streaming chat that sends no data for this long is treated as dead. */
+const STREAM_STALE_MS = 60_000;
+
+class TimeoutError extends Error {
+  constructor() {
+    super("Request timed out — the server took too long to respond");
+    this.name = "TimeoutError";
+  }
+}
+
+/**
+ * A fetch that gives up after `ms`: an internal AbortController combines an
+ * optional external signal (caller aborts) with a timer (timeouts). A timeout
+ * rejects with `TimeoutError`; a caller abort rethrows the original
+ * AbortError so callers can distinguish the two.
+ */
+async function fetchWithTimeout(input: string, init: RequestInit, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  if (init.signal) init.signal.addEventListener("abort", onExternalAbort, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, ms);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (timedOut) throw new TimeoutError();
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (init.signal) init.signal.removeEventListener("abort", onExternalAbort);
+  }
+}
+
 /**
  * Registered by the auth slice: called on any 401 so the app can redirect to
  * the login page (except for the initial /auth/me probe).
@@ -110,6 +155,8 @@ function handleUnauthorized(res: Response, path: string): void {
 interface RequestOptions extends RequestInit {
   /** Include JSON body (stringified for you). */
   json?: unknown;
+  /** Override the default timeout (ms) for slow operations (e.g. conversion). */
+  timeoutMs?: number;
 }
 
 /**
@@ -122,7 +169,7 @@ interface RequestOptions extends RequestInit {
  * - 2xx responses with an unexpected (non-JSON) body throw a clear error.
  */
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { json, ...init } = opts;
+  const { json, timeoutMs, ...init } = opts;
   const headers = new Headers(init.headers);
   let body = init.body;
   if (json !== undefined) {
@@ -131,9 +178,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
   let res: Response;
   try {
-    res = await fetch(normalize(path), { ...init, headers, body });
+    res = await fetchWithTimeout(normalize(path), { ...init, headers, body }, timeoutMs ?? DEFAULT_TIMEOUT_MS);
   } catch (err) {
-    // fetch rejects on network errors and CORS failures.
+    // fetch rejects on network errors, CORS failures and aborts (timeout or caller).
+    if (err instanceof TimeoutError) throw err; // keep the clear timeout message
     const aborted = err instanceof DOMException && err.name === "AbortError";
     throw new Error(aborted ? "Request aborted" : "Network error — check your connection");
   }
@@ -286,10 +334,15 @@ export async function importFile(
   const form = new FormData();
   for (const f of files) form.append("files", f);
   if (targetFormat) form.append("targetFormat", targetFormat);
-  const res = await fetch(normalize(`/projects/${encodeURIComponent(id)}/import`), {
-    method: "POST",
-    body: form,
-  });
+  // Imports run a full conversion pipeline — long budget.
+  const res = await fetchWithTimeout(
+    normalize(`/projects/${encodeURIComponent(id)}/import`),
+    {
+      method: "POST",
+      body: form,
+    },
+    LONG_TIMEOUT_MS,
+  );
   if (!res.ok) {
     throw new Error(await errorMessage(res));
   }
@@ -304,10 +357,14 @@ export async function uploadImage(id: string, file: File, dir?: string): Promise
   const form = new FormData();
   form.append("file", file);
   if (dir) form.append("dir", dir);
-  const res = await fetch(normalize(`/projects/${encodeURIComponent(id)}/files/upload`), {
-    method: "POST",
-    body: form,
-  });
+  const res = await fetchWithTimeout(
+    normalize(`/projects/${encodeURIComponent(id)}/files/upload`),
+    {
+      method: "POST",
+      body: form,
+    },
+    DEFAULT_TIMEOUT_MS,
+  );
   if (!res.ok) {
     // Log the failure with its status so a silent upload regression is easy
     // to attribute (the browser only shows the bare status line).
@@ -354,10 +411,14 @@ export function saveFile(id: string, path: string, content: string): Promise<Fil
 export async function overwriteFile(id: string, path: string, blob: Blob, filename: string): Promise<{ ok: boolean }> {
   const form = new FormData();
   form.append("file", new File([blob], filename));
-  const res = await fetch(normalize(`/projects/${encodeURIComponent(id)}/files/${encodePath(path)}/overwrite`), {
-    method: "POST",
-    body: form,
-  });
+  const res = await fetchWithTimeout(
+    normalize(`/projects/${encodeURIComponent(id)}/files/${encodePath(path)}/overwrite`),
+    {
+      method: "POST",
+      body: form,
+    },
+    DEFAULT_TIMEOUT_MS,
+  );
   if (!res.ok) {
     throw new Error(await errorMessage(res));
   }
@@ -422,7 +483,8 @@ export function splitDocument(id: string): Promise<ProjectDetail> {
 /* ------------------------------------------------------------------ */
 
 export function convertTo(req: ConversionRequest): Promise<ConversionResult> {
-  return request<ConversionResult>("/convert/to", { method: "POST", json: req });
+  // Conversions can legitimately take a while (large documents) — long budget.
+  return request<ConversionResult>("/convert/to", { method: "POST", json: req, timeoutMs: LONG_TIMEOUT_MS });
 }
 
 export function extractText(req: ExtractTextRequest): Promise<ExtractTextResult> {
@@ -455,54 +517,82 @@ export async function streamChat(
   onChunk: (chunk: ChatChunk) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(normalize("/ai/chat"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream",
-    },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!res.ok) {
-    throw new Error(await errorMessage(res));
-  }
-  const reader = res.body?.getReader();
-  if (!reader) {
-    throw new Error("Streaming is not supported by this browser");
-  }
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const processEvent = (raw: string): boolean => {
-    for (const line of raw.split("\n")) {
-      if (!line.startsWith("data: ")) continue;
-      let chunk: ChatChunk;
-      try {
-        chunk = JSON.parse(line.slice(6)) as ChatChunk;
-      } catch {
-        continue; // malformed event — skip
-      }
-      if (chunk.error) throw new Error(chunk.error);
-      onChunk(chunk);
-      if (chunk.done) return true;
-    }
-    return false;
+  // A stalled stream (no bytes for STREAM_STALE_MS) is a dead connection:
+  // abort it so the UI can't hang on a silent server. User aborts (the stop
+  // button) keep working through the caller's signal.
+  const controller = new AbortController();
+  let stale = false;
+  const onExternalAbort = () => controller.abort();
+  if (signal) signal.addEventListener("abort", onExternalAbort, { once: true });
+  let staleTimer: ReturnType<typeof setTimeout> | null = null;
+  const armStale = () => {
+    if (staleTimer) clearTimeout(staleTimer);
+    staleTimer = setTimeout(() => {
+      stale = true;
+      controller.abort();
+    }, STREAM_STALE_MS);
   };
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    buffer = buffer.replace(/\r\n/g, "\n");
-    let sep: number;
-    while ((sep = buffer.indexOf("\n\n")) !== -1) {
-      const raw = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-      if (processEvent(raw)) return;
+  const disarm = () => {
+    if (staleTimer) clearTimeout(staleTimer);
+    if (signal) signal.removeEventListener("abort", onExternalAbort);
+  };
+  armStale();
+  try {
+    const res = await fetch(normalize("/ai/chat"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(await errorMessage(res));
     }
-  }
-  // Flush any trailing event without a trailing blank line.
-  if (buffer.trim().length > 0) {
-    processEvent(buffer);
+    const reader = res.body?.getReader();
+    if (!reader) {
+      throw new Error("Streaming is not supported by this browser");
+    }
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const processEvent = (raw: string): boolean => {
+      for (const line of raw.split("\n")) {
+        if (!line.startsWith("data: ")) continue;
+        let chunk: ChatChunk;
+        try {
+          chunk = JSON.parse(line.slice(6)) as ChatChunk;
+        } catch {
+          continue; // malformed event — skip
+        }
+        if (chunk.error) throw new Error(chunk.error);
+        onChunk(chunk);
+        if (chunk.done) return true;
+      }
+      return false;
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      armStale(); // any activity (bytes or EOF) means the connection is alive
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      buffer = buffer.replace(/\r\n/g, "\n");
+      let sep: number;
+      while ((sep = buffer.indexOf("\n\n")) !== -1) {
+        const raw = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        if (processEvent(raw)) return;
+      }
+    }
+    // Flush any trailing event without a trailing blank line.
+    if (buffer.trim().length > 0) {
+      processEvent(buffer);
+    }
+  } catch (err) {
+    if (stale) throw new Error("The AI connection stalled — please try again");
+    throw err;
+  } finally {
+    disarm();
   }
 }
 
@@ -533,7 +623,8 @@ export function cloudPull(key: string): Promise<ProjectMeta> {
  * the URL, or `filename` is used directly.
  */
 export async function downloadFile(path: string, filename?: string): Promise<void> {
-  const res = await fetch(normalize(path));
+  // Big exports (zips with images, PDFs) can take a while — long budget.
+  const res = await fetchWithTimeout(normalize(path), {}, LONG_TIMEOUT_MS);
   if (!res.ok) {
     throw new Error(await errorMessage(res));
   }

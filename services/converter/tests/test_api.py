@@ -142,7 +142,7 @@ def test_convert_markdown_to_latex():
     assert r.status_code == 200
     body = r.json()
     assert body["format"] == "latex"
-    assert "\\section{Hi}" in body["content"]
+    assert "\\part{Hi}" in body["content"]
     assert body["filename"] == "document.tex"
 
 
@@ -211,7 +211,7 @@ def test_convert_latex_standalone_wraps_with_preamble():
     assert "\\documentclass" in content
     assert "\\begin{document}" in content
     assert "\\end{document}" in content
-    assert "\\section{Hi}" in content
+    assert "\\part{Hi}" in content
 
 
 def test_convert_latex_standalone_does_not_double_wrap():

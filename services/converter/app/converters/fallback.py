@@ -112,15 +112,18 @@ _LATEX_LEVEL_CMDS = {
     6: "paragraph",
 }
 
-# Markdown/HTML heading levels map to LaTeX sectioning commands the same way
-# pandoc would for a standalone document (h1 -> \section ... h5/h6 -> \subparagraph).
+# Markdown/HTML heading levels map to LaTeX sectioning commands with the
+# same numbering the app's section tree uses (see parsers._LATEX_LEVELS):
+# level 1 -> \part ... level 6 -> \paragraph. Keeping every converter on the
+# same level mapping makes format switches (md <-> latex <-> html) round-trip
+# without heading levels drifting towards the deepest level.
 _MD_TO_LATEX_CMDS = {
-    1: "section",
-    2: "subsection",
-    3: "subsubsection",
-    4: "paragraph",
-    5: "subparagraph",
-    6: "subparagraph",
+    1: "part",
+    2: "chapter",
+    3: "section",
+    4: "subsection",
+    5: "subsubsection",
+    6: "paragraph",
 }
 
 _ATX_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
@@ -355,16 +358,26 @@ def markdown_to_latex(text: str) -> str:
 
 _LATEX_TO_H = {
     "part": 1,
-    "chapter": 1,
-    "section": 2,
-    "subsection": 3,
-    "subsubsection": 4,
-    "paragraph": 5,
+    "chapter": 2,
+    "section": 3,
+    "subsection": 4,
+    "subsubsection": 5,
+    "paragraph": 6,
     "subparagraph": 6,
+    "cvsection": 3,
+    "cvsubsection": 4,
+    "cvsubsubsection": 5,
 }
 
 _HEADING_CMDS_RE = re.compile(
-    r"^\s*\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\{"
+    r"^\s*\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph|cvsection|cvsubsection|cvsubsubsection)\*?\{"
+)
+
+# Structural LaTeX boilerplate that carries no document content: skipped when
+# converting to HTML/markdown so imports don't end up with stray "{article}"
+# or "{document}" fragments.
+_BOILERPLATE_RE = re.compile(
+    r"^\s*\\(?:documentclass|usepackage|maketitle|begin\{document\}|end\{document\})(?:$|[ \t]*[\[{])"
 )
 _LIST_ENV_RE = re.compile(r"^\s*\\begin\{(itemize|enumerate)\}")
 _LIST_END_RE = re.compile(r"^\s*\\end\{(itemize|enumerate)\}")
@@ -461,6 +474,10 @@ def latex_to_html(text: str) -> str:
             i += 1
             continue
 
+        if _BOILERPLATE_RE.match(line):
+            i += 1
+            continue
+
         if _VERBATIM_BEGIN_RE.match(line):
             body: List[str] = []
             i += 1
@@ -505,6 +522,7 @@ def latex_to_html(text: str) -> str:
         while (
             i < n
             and lines[i].strip()
+            and not _BOILERPLATE_RE.match(lines[i])
             and not _HEADING_CMDS_RE.match(lines[i])
             and not _LIST_ENV_RE.match(lines[i])
             and not _LIST_END_RE.match(lines[i])
@@ -1242,9 +1260,16 @@ def wrap_document_latex(body: str, theme: str = "dark", print_: dict | None = No
 
     `print_` selects the paper size (default A4), orientation and a base font
     size / margin tuned to fit the requested page count.
+
+    `\chapter` is only defined in the report/book classes, so documents that
+    contain level-2 headings (from a markdown `##` source) are wrapped with
+    `{report}` to keep them compilable.
     """
     if "\\documentclass" in body:
         return body  # already a full document
+    documentclass = (
+        "{report}" if re.search(r"\\chapter\*?\s*\{", body) else "{article}"
+    )
     if print_:
         paper = _LATEX_PAPERS.get(str(print_.get("paperSize") or "a4").lower(), "a4paper")
         landscape = "landscape," if str(print_.get("orientation") or "portrait") == "landscape" else ""
@@ -1252,9 +1277,9 @@ def wrap_document_latex(body: str, theme: str = "dark", print_: dict | None = No
         font_size = _LATEX_FONT_SIZES.get(pages, 12)
         margin = {1: "1.4cm", 2: "1.8cm", 3: "2.2cm"}.get(pages, "2.4cm")
         geometry = "\\geometry{%smargin=%s}\n" % (landscape, margin)
-        documentclass = "\\documentclass[%dpt,%s]{article}\n" % (font_size, paper)
+        documentclass = "\\documentclass[%dpt,%s]%s\n" % (font_size, paper, documentclass)
     else:
-        documentclass = "\\documentclass[11pt,a4paper]{article}\n"
+        documentclass = "\\documentclass[11pt,a4paper]%s\n" % documentclass
         geometry = "\\geometry{a4paper,margin=2.4cm}\n"
     return (
         documentclass
@@ -1285,12 +1310,12 @@ def latex_to_markdown(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 _HTML_TO_LATEX_CMDS = {
-    1: "section",
-    2: "subsection",
-    3: "subsubsection",
-    4: "paragraph",
-    5: "subparagraph",
-    6: "subparagraph",
+    1: "part",
+    2: "chapter",
+    3: "section",
+    4: "subsection",
+    5: "subsubsection",
+    6: "paragraph",
 }
 _BLOCK_TAGS = {"p", "div", "section", "article"}
 

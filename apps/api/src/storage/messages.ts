@@ -4,6 +4,7 @@ import type { ConversationSummary, Message, User, UserRole } from "@cvgood/share
 import { DATA_DIR } from "../config";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
+import { appendJsonlSync, atomicWriteFileSync } from "../utils/atomic";
 
 /**
  * In-app messaging between users (candidate <-> HR).
@@ -56,8 +57,7 @@ function findConversation(a: string, b: string): Conversation | null {
 
 function createConversation(a: string, b: string): Conversation {
   const conv: Conversation = { id: newId(), participants: [a, b], createdAt: new Date().toISOString() };
-  fs.mkdirSync(MESSAGES_DIR, { recursive: true });
-  fs.writeFileSync(conversationFile(conv.id), JSON.stringify(conv, null, 2));
+  atomicWriteFileSync(conversationFile(conv.id), JSON.stringify(conv, null, 2));
   return conv;
 }
 
@@ -79,8 +79,7 @@ export function appendMessage(conversationId: string, senderId: string, text: st
     createdAt: new Date().toISOString(),
     readAt: null,
   };
-  fs.mkdirSync(MESSAGES_DIR, { recursive: true });
-  fs.appendFileSync(threadFile(conversationId), `${JSON.stringify(message)}\n`);
+  appendJsonlSync(threadFile(conversationId), message);
   return message;
 }
 
@@ -129,7 +128,7 @@ export function markRead(conversationId: string, viewerId: string): void {
       changed = true;
     }
   }
-  if (changed) fs.writeFileSync(file, `${messages.map((m) => JSON.stringify(m)).join("\n")}\n`);
+  if (changed) atomicWriteFileSync(file, `${messages.map((m) => JSON.stringify(m)).join("\n")}\n`);
 }
 
 /** Conversations the user participates in, with summary + unread counts. */

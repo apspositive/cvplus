@@ -23,9 +23,14 @@ _LATEX_LEVELS = {
     "subsection": 4,
     "subsubsection": 5,
     "paragraph": 6,
+    # Custom sectioning commands used by popular CV templates (e.g. awesome-cv)
+    # map onto the same levels as their standard counterparts.
+    "cvsection": 3,
+    "cvsubsection": 4,
+    "cvsubsubsection": 5,
 }
 _LATEX_HEADING_RE = re.compile(
-    r"^\s*\\(part|chapter|section|subsection|subsubsection|paragraph)\*?\s*\{"
+    r"^\s*\\(part|chapter|section|subsection|subsubsection|paragraph|cvsection|cvsubsection|cvsubsubsection)\*?\s*\{"
 )
 _ATX_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 

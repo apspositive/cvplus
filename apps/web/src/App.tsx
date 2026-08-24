@@ -30,7 +30,11 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [profileOpen, setProfileOpen] = useState(false);
+  /* Dropdown menu under the user chip and the profile dialog are separate:
+     clicking the avatar only toggles the menu — the dialog opens via the
+     "Edit profile" item. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
 
   /* Re-render the whole tree when the UI language changes so every `t()` call
      below re-evaluates. The subscription lives here (not in each component)
@@ -107,20 +111,20 @@ export default function App() {
         <LanguageMenu />
         {user && (
           <div className="user-menu">
-            <button className="user-chip" onClick={() => setProfileOpen((v) => !v)} title={t("Account")}>
+            <button className="user-chip" onClick={() => setMenuOpen((v) => !v)} title={t("Account")}>
               <span className="user-name">{user.name}</span>
               <Badge variant="role" role={user.role}>
                 {user.role}
               </Badge>
             </button>
-            {profileOpen && (
+            {menuOpen && (
               <>
-                <div className="menu-backdrop" onClick={() => setProfileOpen(false)} />
+                <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
                 <div className="menu menu-right">
                   <button
                     className="menu-item"
                     onClick={() => {
-                      setProfileOpen(false);
+                      setMenuOpen(false);
                       navigate("/messages");
                     }}
                   >
@@ -129,8 +133,8 @@ export default function App() {
                   <button
                     className="menu-item"
                     onClick={() => {
-                      setProfileOpen(false);
-                      setProfileOpen(true);
+                      setMenuOpen(false);
+                      setProfileDialogOpen(true);
                     }}
                   >
                     {t("Edit profile")}
@@ -138,7 +142,7 @@ export default function App() {
                   <button
                     className="menu-item"
                     onClick={() => {
-                      setProfileOpen(false);
+                      setMenuOpen(false);
                       void logout().then(() => navigate("/login", { replace: true }));
                     }}
                   >
@@ -160,7 +164,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      {profileOpen && user && <ProfileDialog user={user} onClose={() => setProfileOpen(false)} />}
+      {profileDialogOpen && user && <ProfileDialog user={user} onClose={() => setProfileDialogOpen(false)} />}
       {settingsOpen && <SettingsModal currentProjectId={current?.meta.id} />}
       <ConfirmDialog />
       <ToastContainer />

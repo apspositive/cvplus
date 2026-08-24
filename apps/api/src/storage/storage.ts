@@ -5,6 +5,7 @@ import type { CommitMode, DocFormat, FileInfo, LabelColor, ParseResult, ProjectM
 import { DATA_DIR } from "../config";
 import { converterClient } from "../converter";
 import { HttpError } from "../utils/errors";
+import { atomicWriteFileSync } from "../utils/atomic";
 import { newId } from "../utils/ids";
 import { invalidatePublishedCandidates } from "./published";
 
@@ -80,8 +81,7 @@ export function loadProjectMeta(id: string): ProjectMeta {
 }
 
 export function saveProjectMeta(meta: ProjectMeta): void {
-  fs.mkdirSync(projectDir(meta.id), { recursive: true });
-  fs.writeFileSync(path.join(projectDir(meta.id), "project.json"), JSON.stringify(meta, null, 2));
+  atomicWriteFileSync(path.join(projectDir(meta.id), "project.json"), JSON.stringify(meta, null, 2));
 }
 
 function touchProject(id: string, meta?: ProjectMeta): void {
@@ -159,7 +159,7 @@ export function createProject(input: { name: string; format?: string; ownerId: s
   const dir = projectDir(id);
   fs.mkdirSync(path.join(dir, "files"), { recursive: true });
   const template = templateMainFile(format, name);
-  fs.writeFileSync(path.join(dir, "files", template.mainFile), template.content);
+  atomicWriteFileSync(path.join(dir, "files", template.mainFile), template.content);
   const now = new Date().toISOString();
   const meta: ProjectMeta = {
     id,
@@ -321,8 +321,7 @@ export function writeFile(id: string, relPath: string, content: string | Buffer)
   getProject(id);
   const safe = validateRelPath(relPath);
   const full = resolveProjectPath(id, safe);
-  fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, content);
+  atomicWriteFileSync(full, content);
   touchProject(id);
   return readFile(id, safe);
 }
@@ -347,8 +346,7 @@ export function createFile(id: string, name: string, parentDir?: string): FileCo
   const safe = validateRelPath(rel);
   const full = resolveProjectPath(id, safe);
   if (fs.existsSync(full)) throw new HttpError(409, `File already exists: ${safe}`);
-  fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, headerCommentFor(path.basename(safe)));
+  atomicWriteFileSync(full, headerCommentFor(path.basename(safe)));
   touchProject(id);
   return readFile(id, safe);
 }

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { DocVersion, DocVersionSummary } from "@cvgood/shared";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
+import { atomicWriteFileSync } from "../utils/atomic";
 import { projectDir } from "./storage";
 import { getHeadBranch, setBranchHead, loadRefs } from "./refs";
 
@@ -46,8 +47,12 @@ export function appendVersion(input: {
     parentId: parent ? parent.id : null,
   };
   const file = historyFile(input.projectId);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(version)}\n`);
+  // Append + cap in a single atomic write: a crash mid-save can never lose
+  // the newest version or leave a torn last line.
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const lines = existing ? existing.split("\n").filter(Boolean) : [];
+  const next = [...lines, JSON.stringify(version)].slice(-MAX_HISTORY_VERSIONS);
+  atomicWriteFileSync(file, `${next.join("\n")}\n`);
 
   // Update the current branch head to the new version (git-like behavior).
   try {
@@ -55,12 +60,6 @@ export function appendVersion(input: {
     setBranchHead(input.projectId, head, version.id);
   } catch {
     // best-effort: refs may be unavailable; do not fail the commit over refs
-  }
-
-  // Cap the file at a sane size for very active projects.
-  const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
-  if (lines.length > MAX_HISTORY_VERSIONS) {
-    fs.writeFileSync(file, `${lines.slice(lines.length - MAX_HISTORY_VERSIONS).join("\n")}\n`);
   }
   return version;
 }

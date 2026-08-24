@@ -60,7 +60,7 @@ _LATEX_LEVEL_CMDS = {
     6: "paragraph",
 }
 _LATEX_HEADING_RE = re.compile(
-    r"^(\s*\\(?:part|chapter|section|subsection|subsubsection|paragraph)\*?)\s*(\{.*)$"
+    r"^(\s*\\(?:part|chapter|section|subsection|subsubsection|paragraph|cvsection|cvsubsection|cvsubsubsection)\*?)\s*(\{.*)$"
 )
 _MD_ATX_RE = re.compile(r"^(\s*#{1,6}[ \t]+)(.*?)[ \t]*#*[ \t]*$")
 

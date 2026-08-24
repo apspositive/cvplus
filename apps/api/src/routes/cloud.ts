@@ -17,6 +17,7 @@ import {
 import { newId } from "../utils/ids";
 import { asyncHandler, HttpError, zodMessage } from "../utils/errors";
 import { readZip } from "../utils/unzip";
+import { atomicWriteFileSync } from "../utils/atomic";
 
 const router = Router();
 
@@ -86,7 +87,7 @@ router.post(
         throw new HttpError(400, `Invalid path in archive: ${rawPath}`);
       }
       fs.mkdirSync(path.dirname(full), { recursive: true });
-      fs.writeFileSync(full, content);
+      atomicWriteFileSync(full, content);
       if (!firstFile) firstFile = safe;
     }
 

@@ -103,7 +103,9 @@ export default function PublishBar({
           </button>
         </>
       )}
-      {salaryOpen && <SalaryExpectationModal onClose={() => setSalaryOpen(false)} onSubmit={confirmPublish} />}
+      {salaryOpen && (
+        <SalaryExpectationModal defaults={user.lastSalary} onClose={() => setSalaryOpen(false)} onSubmit={confirmPublish} />
+      )}
     </div>
   );
 }
@@ -111,18 +113,25 @@ export default function PublishBar({
 /**
  * Mandatory salary expectations form shown before publishing. The amount is
  * annualized live and mapped to the internal 1..5 cost rating, so the
- * candidate sees exactly what HRs will see.
+ * candidate sees exactly what HRs will see. When the user has published
+ * before, their last entered values are prefilled (`defaults`).
  */
 export function SalaryExpectationModal({
   onClose,
   onSubmit,
+  defaults = null,
 }: {
   onClose: () => void;
   onSubmit: (salary: SalaryExpectation) => void;
+  /** Last entered values — used as the initial form state when present. */
+  defaults?: SalaryExpectation | null;
 }) {
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("USD");
-  const [rate, setRate] = useState<SalaryRate>("month");
+  const defaultCurrency = (defaults?.currency ?? "USD").toUpperCase();
+  // A currency saved outside the preset list still renders (free-form is allowed).
+  const currencies = CURRENCIES.includes(defaultCurrency) ? CURRENCIES : [defaultCurrency, ...CURRENCIES];
+  const [amount, setAmount] = useState(defaults ? String(defaults.amount) : "");
+  const [currency, setCurrency] = useState(defaultCurrency);
+  const [rate, setRate] = useState<SalaryRate>(defaults?.rate ?? "month");
 
   const numeric = Number(amount);
   const valid = Number.isFinite(numeric) && numeric > 0;
@@ -158,7 +167,7 @@ export function SalaryExpectationModal({
         <label className="field">
           <span>{t("Currency")}</span>
           <select value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label={t("Salary currency")}>
-            {CURRENCIES.map((c) => (
+            {currencies.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>

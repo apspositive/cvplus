@@ -28,8 +28,9 @@ flowchart TD
   - *Editor / Preview*: CodeMirror with per-format languages; live HTML preview
     in an iframe.
   - *AI Assistant*: streaming chat with provider selection.
-- State lives in a single Zustand store (`src/store/useStore.ts`); all HTTP
-  goes through `src/api/client.ts` (typed fetch wrapper + SSE reader).
+- State lives in a single Zustand store composed of per-domain slices
+  (`src/store/useStore.ts` + `src/store/slices/*`); all HTTP goes through
+  `src/api/client.ts` (typed fetch wrapper + SSE reader).
 
 ### 2. Node API — `apps/api` (Express + TypeScript)
 
@@ -204,3 +205,87 @@ for details.
   real-git mirror (commit each version in `data/projects/<id>` with
   `simple-git`) can be added behind the same `appendVersion` seam if users
   need `git log`/`clone`/remote-push workflows.
+
+## Robustness & scaling
+
+### Fail-safe storage (what a crash can't corrupt)
+
+Every file the API persists is written **atomically** (temp file in the same
+ directory + `rename(2)`) via `apps/api/src/utils/atomic.ts`:
+
+- `atomicWriteFileSync` — project meta, document content, users, refs,
+  published snapshots, saved lists, message threads, settings, cloud zips.
+- `appendJsonlSync` — audit/history/activity/message/note logs are
+  read-append-write through the same temp+rename path (with the history and
+  activity caps folded into one write), so a crash mid-save can never leave a
+  torn last line. All `fs` calls are synchronous, so appends within one
+  process are already serialized; the atomic rename adds crash safety.
+
+A crash at any point therefore leaves either the old file or the new file —
+ never a truncated or half-written one. The append-only version log remains
+ the durable audit trail it is documented to be.
+
+### Bounded web requests
+
+`apps/web/src/api/client.ts` gives every request a bounded wait:
+
+- `request()` — 25s default timeout (`timeoutMs` overridable; conversions and
+  imports use a 120s budget), implemented with an `AbortController` that
+  combines the caller's signal with a timer. A timeout surfaces a clear
+  "timed out" error; a user abort is still an abort.
+- `streamChat()` — 60s **staleness** timeout: no SSE bytes for a minute
+  aborts the stream with a readable message, while the manual stop button
+  keeps working through the caller's signal.
+- Uploads/overwrites/downloads are covered by the same helper (120s for
+  import and export downloads, which move the most bytes).
+
+### Frontend store decomposition
+
+The former ~1100-line single store is split into per-domain slices under
+`apps/web/src/store/slices/` (auth, projects, current, editor, preview,
+sections, versioning, source control, publishing, messaging, ai, cloud, ui);
+`types.ts` owns the shared types and the full `CVgoodStore` shape. Every
+slice's `set`/`get` are typed against the full store, so slices cross-call
+freely (editor → source control, publishing → history, …) — the merge in
+`useStore.ts` completes before any action runs. The public `useStore` API is
+unchanged, so the whole app and its test suite were untouched by the split.
+
+### Scaling
+
+The API is **stateless** apart from the on-disk `DATA_DIR` — sessions are
+HMAC-JWTs in cookies and every request re-reads state from disk, so any number
+of API nodes can sit behind a load balancer today, as long as they share
+`DATA_DIR` (NFS, a mounted volume, or an object-storage-backed data layer).
+Known bottlenecks and their levers, in order of effort:
+
+1. **Synchronous converter calls.** Parse/convert/sections block the request
+   (they already have generous client timeouts). The clean move is to run the
+   converter as its own horizontally-scalable service (it already is a
+   separate process — give it more replicas) and, for long conversions, add a
+   job queue: `POST` returns a `202` + job id, a worker (same converter, or a
+   dedicated one) performs the work, and a `GET /jobs/:id` poll or SSE
+   delivers the result.
+2. **Per-request file I/O.** Each save/parse round-trips several small reads
+   and writes. For higher throughput, move the hot paths (project meta,
+   history append) onto an embedded KV (e.g. SQLite) or an object store with
+   conditional writes; the atomic temp+rename layer already isolates the
+   crash-safety concern to one place to swap out.
+3. **Published-CV search.** The HR index is scanned from disk into an
+   in-memory cache. At scale, back it with a real search index that is
+   updated on publish/unpublish/delete (the same invalidation seam).
+4. **Background work.** Activity-feed caps and history caps are folded into
+   their appends already; anything heavier (PDF extraction, image
+   post-processing) should move off the request path onto the worker from
+   point 1.
+
+### Deployment notes
+
+- `DATA_DIR` must be shared and consistent across API replicas (single
+  mounted volume or replicated storage). Cloud push/pull already supports
+  S3-compatible object storage (`CLOUD_PROVIDER=s3`), which is the natural
+  shared backend for the archive layer.
+- The converter is a separate process (`services/converter`, :8000); point
+  `CONVERTER_URL` at the fleet's entrypoint. The API degrades gracefully
+  when it is unreachable.
+- See [deployment.md](deployment.md) for environment variables and service
+  wiring.

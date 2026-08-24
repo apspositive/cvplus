@@ -3,6 +3,7 @@ import path from "node:path";
 import type { HrNote } from "@cvgood/shared";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
+import { appendJsonlSync, atomicWriteFileSync } from "../utils/atomic";
 import { projectDir } from "./storage";
 
 /**
@@ -30,8 +31,7 @@ export function addNote(projectId: string, authorId: string, text: string): HrNo
     createdAt: new Date().toISOString(),
   };
   const file = notesFile(projectId, authorId);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(note)}\n`);
+  appendJsonlSync(file, note);
   return note;
 }
 
@@ -65,5 +65,5 @@ export function deleteNote(projectId: string, authorId: string, noteId: string):
     }
   });
   if (kept.length === lines.length) throw new HttpError(404, "Note not found");
-  fs.writeFileSync(file, kept.length ? `${kept.join("\n")}\n` : "");
+  atomicWriteFileSync(file, kept.length ? `${kept.join("\n")}\n` : "");
 }

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AuditEntry } from "@cvgood/shared";
 import { newId } from "../utils/ids";
+import { appendJsonlSync } from "../utils/atomic";
 import { projectDir } from "./storage";
 
 /** Append an audit entry to a project's append-only audit log. */
@@ -14,8 +15,7 @@ export function appendAudit(projectId: string, actorId: string, action: string, 
     createdAt: new Date().toISOString(),
   };
   const file = path.join(projectDir(projectId), "audit.jsonl");
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+  appendJsonlSync(file, entry);
 }
 
 /** Recent audit entries, newest first. */

@@ -130,7 +130,40 @@ def test_latex_nesting_and_title_commands():
     assert result.warnings == []
 
 
-def test_html_nesting_and_script_style_ignored():
+def test_latex_cv_section_commands_parse():
+    """Custom CV sectioning commands (awesome-cv style) become real nodes."""
+    content = (
+        "\\documentclass{article}\n"
+        "\\begin{document}\n"
+        "\\cvsection{Objective}\n"
+        "text\n"
+        "\\cvsubsection{Company}\n"
+        "\\cvsubsubsection{Role}\n"
+        "\\cvsection{Education}\n"
+    )
+    result = parse(content, "latex")
+    root = result.nodes[0]
+    # boilerplate before the first heading is the preamble
+    assert root.children[0].kind == "preamble"
+    objective = root.children[1]
+    assert objective.kind == "cvsection"
+    assert objective.title == "Objective"
+    assert objective.level == 3
+    assert len(objective.children) == 1
+    company = objective.children[0]
+    assert company.kind == "cvsubsection"
+    assert company.title == "Company"
+    assert company.level == 4
+    assert len(company.children) == 1
+    role = company.children[0]
+    assert role.kind == "cvsubsubsection"
+    assert role.title == "Role"
+    education = root.children[2]
+    assert education.kind == "cvsection"
+    assert education.title == "Education"
+    # 4 heading commands: cvsection x2, cvsubsection x1, cvsubsubsection x1
+    assert result.stats.sections == 4
+    assert result.warnings == []
     content = (
         "<!DOCTYPE html>\n"
         "<html>\n"

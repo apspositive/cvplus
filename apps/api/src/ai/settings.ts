@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AiProviderId, AiProviderInfo, AiSettings, AiSettingsPublic } from "@cvgood/shared";
 import { DATA_DIR } from "../config";
+import { atomicWriteFileSync } from "../utils/atomic";
 
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const PROVIDER_IDS: AiProviderId[] = ["internal", "openai", "gemini"];
@@ -75,8 +76,7 @@ export function updateSettings(patch: SettingsPatch): AiSettings {
     },
   };
   cached = next;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2));
+  atomicWriteFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2));
   return next;
 }
 

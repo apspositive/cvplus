@@ -3,6 +3,7 @@ import path from "node:path";
 import type { ActivityAction, ActivityEntry } from "@cvgood/shared";
 import { DATA_DIR } from "../config";
 import { newId } from "../utils/ids";
+import { atomicWriteFileSync } from "../utils/atomic";
 
 /**
  * System-wide activity log (`data/activity.jsonl`).
@@ -38,13 +39,11 @@ export function appendActivity(input: {
     createdAt: new Date().toISOString(),
   };
   const file = activityFile();
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
-
-  const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
-  if (lines.length > MAX_ENTRIES) {
-    fs.writeFileSync(file, `${lines.slice(lines.length - MAX_ENTRIES).join("\n")}\n`);
-  }
+  // Append + cap in a single atomic write (same reasoning as history.jsonl).
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const lines = existing ? existing.split("\n").filter(Boolean) : [];
+  const next = [...lines, JSON.stringify(entry)].slice(-MAX_ENTRIES);
+  atomicWriteFileSync(file, `${next.join("\n")}\n`);
 }
 
 /**

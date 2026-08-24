@@ -75,7 +75,8 @@ router.post(
     // Always run a verification to keep timing roughly uniform for unknown emails.
     const valid = record ? verifyPassword(parsed.data.password, record.passwordHash) : false;
     if (!record || !valid) throw new HttpError(401, "Invalid email or password");
-    const publicUser = { id: record.id, email: record.email, name: record.name, role: record.role, createdAt: record.createdAt, profile: record.profile };
+    const publicUser = findUser(record.id);
+    if (!publicUser) throw new HttpError(500, "Failed to load account");
     const token = signSession(record.id, record.role);
     if (wantsToken(req)) return res.json({ user: publicUser, token });
     setSessionCookie(res, token);

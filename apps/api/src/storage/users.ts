@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { CandidateProfile, ProfilePatch, User, UserRole } from "@cvgood/shared";
+import type { CandidateProfile, ProfilePatch, SalaryExpectation, User, UserRole } from "@cvgood/shared";
 import { DATA_DIR } from "../config";
 import { HttpError } from "../utils/errors";
+import { atomicWriteFileSync } from "../utils/atomic";
 import { newId } from "../utils/ids";
 
 export const USERS_DIR = path.join(DATA_DIR, "users");
@@ -45,8 +46,7 @@ function readStored(id: string): StoredUser | null {
 }
 
 function writeStored(user: StoredUser): void {
-  fs.mkdirSync(USERS_DIR, { recursive: true });
-  fs.writeFileSync(userFile(user.id), JSON.stringify(user, null, 2));
+  atomicWriteFileSync(userFile(user.id), JSON.stringify(user, null, 2));
 }
 
 /** Read a user by id; returns null when missing. Never returns the hash externally. */
@@ -196,6 +196,7 @@ function toPublic(raw: StoredUser): User {
     role: raw.role,
     createdAt: raw.createdAt,
     profile: { ...EMPTY_PROFILE, ...(raw.profile ?? {}) },
+    lastSalary: raw.lastSalary ?? null,
   };
 }
 
@@ -218,6 +219,14 @@ export function setUserRole(id: string, role: UserRole): User {
   raw.role = role;
   writeStored(raw);
   return toPublic(raw);
+}
+
+/** Remember the salary the user last published with (prefill for the publish form). */
+export function setLastSalary(id: string, salary: SalaryExpectation): void {
+  const raw = readStored(id);
+  if (!raw) throw new HttpError(404, "User not found");
+  raw.lastSalary = salary;
+  writeStored(raw);
 }
 
 /* ------------------------------ password reset ------------------------------ */

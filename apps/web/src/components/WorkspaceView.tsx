@@ -148,9 +148,15 @@ export default function WorkspaceView() {
           {t("History")}
         </button>
 
-        {/* Working format of the main document — right corner of the editor
-            column (the switcher converts the main file in place). */}
-        <div className="format-switch" role="group" aria-label={t("Format")}>
+        {/* Working format of the main document — aligned with the editor
+            window's right end (margin-right = AI panel width), the switcher
+            converts the main file in place. */}
+        <div
+          className="format-switch"
+          role="group"
+          aria-label={t("Format")}
+          style={assistantOpen && assistant.width != null ? { marginRight: assistant.width } : undefined}
+        >
           {MAIN_FORMATS.map((f) => (
             <button
               key={f.value}

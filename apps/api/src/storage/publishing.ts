@@ -8,6 +8,7 @@ import { appendVersion } from "./history";
 import { invalidatePublishedCandidates } from "./published";
 import { PROJECTS_DIR, getProject, readFile, saveProjectMeta } from "./storage";
 import { inlineProjectImages } from "../utils/images";
+import { atomicWriteFileSync } from "../utils/atomic";
 
 /**
  * Publishing = the candidate's explicit consent to be found by HRs.
@@ -79,7 +80,7 @@ export function publishProject(projectId: string, actorId: string, salary: Salar
     costRating: costRating(salary),
     tags: meta.tags ?? [],
   };
-  fs.writeFileSync(path.join(projectDir0(projectId), PUBLISHED_FILE), JSON.stringify(snapshot, null, 2));
+  atomicWriteFileSync(path.join(projectDir0(projectId), PUBLISHED_FILE), JSON.stringify(snapshot, null, 2));
 
   const fresh = getProject(projectId);
   fresh.published = true;

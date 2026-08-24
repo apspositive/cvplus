@@ -17,6 +17,9 @@ export type SectionKind =
   | "subsection"
   | "subsubsection"
   | "paragraph"
+  | "cvsection"
+  | "cvsubsection"
+  | "cvsubsubsection"
   | "h1"
   | "h2"
   | "h3"
@@ -180,6 +183,8 @@ export interface User {
   role: UserRole;
   createdAt: string;
   profile: CandidateProfile;
+  /** Last salary the user submitted when publishing — prefilled in the publish form. */
+  lastSalary?: SalaryExpectation | null;
 }
 
 export interface AuthResponse {

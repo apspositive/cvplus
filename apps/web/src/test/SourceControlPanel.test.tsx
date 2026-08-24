@@ -57,6 +57,7 @@ vi.mock("../api/client", () => ({
   formatOfImportTarget: vi.fn(() => "markdown"),
   getOAuthProviders: vi.fn(async () => ({ providers: [] })),
   oauthStartUrl: vi.fn((p: string) => `/api/auth/oauth/${p}/start`),
+  getMe: vi.fn(async () => ({ user: null })),
   DEFAULT_PRINT: { enabled: false, paperSize: "a4", orientation: "portrait", pages: 1 },
 }));
 
@@ -276,6 +277,32 @@ describe("SourceControlPanel (git-style history, combined with the tree)", () =>
     expect(screen.getByText(/makes your CV searchable by HRs/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(client.publish).toHaveBeenCalledWith("p1", { amount: 4000, currency: "USD", rate: "month" }));
+  });
+
+  it("prefills the salary form with the last entered values", async () => {
+    vi.mocked(client.getChanges).mockResolvedValue({ changes: [] });
+    setProject();
+    useStore.setState({
+      user: { ...owner, lastSalary: { amount: 4500, currency: "EUR", rate: "month" } },
+    });
+    const user = userEvent.setup();
+    render(
+      <>
+        <SourceControlPanel />
+        <ConfirmDialog />
+      </>,
+    );
+    await screen.findByText(/Working tree clean/);
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Salary expectations")).toBeInTheDocument();
+    // The modal opens prefilled — no typing needed.
+    expect(screen.getByLabelText("Salary amount")).toHaveValue(4500);
+    expect(screen.getByLabelText("Salary currency")).toHaveValue("EUR");
+    expect(screen.getByLabelText("Salary rate")).toHaveValue("month");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Publish" }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(client.publish).toHaveBeenCalledWith("p1", { amount: 4500, currency: "EUR", rate: "month" }));
   });
 
   it("lists committed files and opens the full history panel", async () => {

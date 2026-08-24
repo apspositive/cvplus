@@ -6,6 +6,7 @@ import { requireAuth, assertOwner, type AuthUser } from "../auth/middleware";
 import { getProject } from "../storage/storage";
 import { appendActivity } from "../storage/activity";
 import { publishProject, publishStatus, unpublishProject } from "../storage/publishing";
+import { setLastSalary } from "../storage/users";
 import { asyncHandler, HttpError, zodMessage } from "../utils/errors";
 import { logger } from "../utils/logger";
 
@@ -49,6 +50,12 @@ router.post(
     if (!parsed.success) throw new HttpError(400, `Salary expectations are required to publish: ${zodMessage(parsed.error)}`);
     const salary: SalaryExpectation = parsed.data.salary;
     const snapshot = publishProject(meta.id, actor.id, salary);
+    // Remember the salary for next time — the publish form prefills from it.
+    try {
+      setLastSalary(actor.id, salary);
+    } catch (err) {
+      logger.warn(`Failed to remember last salary for user ${actor.id}`, err instanceof Error ? err.message : String(err));
+    }
     // Create a timestamped tag for the published snapshot (like pushing to main).
     try {
       const now = new Date();

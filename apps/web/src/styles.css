@@ -449,6 +449,8 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
+  /* Anchor for the absolutely positioned AI-panel toggle. */
+  position: relative;
 }
 
 .ws-name {
@@ -519,8 +521,10 @@
   font-weight: 600;
 }
 
-/* Working-format switcher (MD | LaTeX | HTML) — pinned to the right corner
-   of the editor column, next to the AI panel toggle. */
+/* Working-format switcher (MD | LaTeX | HTML) — aligned with the editor
+   window's right end: `margin-left: auto` pushes it right, and the inline
+   `margin-right` (the AI panel width) stops it exactly at the editor column's
+   right edge with the row's padding as breathing room. */
 .format-switch {
   display: inline-flex;
   margin-left: auto;
@@ -556,8 +560,15 @@
   cursor: default;
 }
 
-/* Side-panel toggle (sources + AI) — pinned right after the format switcher. */
+/* Side-panel toggle (sources + AI) — pinned to the very right corner of the
+   top bar, above the AI panel (taken out of the flow so the format switcher
+   can align with the editor column's right edge). */
 .panel-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -586,17 +597,23 @@
   overflow: hidden;
 }
 
-/* VS Code-style view tabs: Project content ↔ Source control. */
+/* VS Code-style view tabs: Project content ↔ Source control. The row is
+   exactly as tall as the other column headers (editor/preview/AI are all
+   44px of content + 1px border) so the tab strip lines up with them. */
 .explorer-tabs {
   flex: none;
   display: flex;
+  height: 44px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
 
 .explorer-tab {
   flex: 1;
-  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
@@ -3122,6 +3139,13 @@
     width: 100%;
     padding: 8px 12px;
     flex-wrap: wrap;
+  }
+  /* On phones the assistant panel is a bottom sheet, so the toggle joins the
+     flow right after the format switcher instead of floating over it. */
+  .panel-toggle {
+    position: static;
+    transform: none;
+    margin-left: 4px;
   }
   .assistant {
     position: fixed;

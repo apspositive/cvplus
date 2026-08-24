@@ -3,6 +3,7 @@ import path from "path";
 import type { Refs, TagInfo } from "@cvgood/shared";
 import { projectDir } from "./storage";
 import { HttpError } from "../utils/errors";
+import { atomicWriteFileSync } from "../utils/atomic";
 
 // The refs shape is shared with the web/mobile apps (packages/shared).
 export type { Refs, TagInfo };
@@ -17,8 +18,7 @@ export function loadRefs(projectId: string): Refs {
   const file = refsFile(projectId);
   if (!fs.existsSync(file)) {
     const init: Refs = { head: "main", branches: {}, tags: {} };
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(init, null, 2));
+    atomicWriteFileSync(file, JSON.stringify(init, null, 2));
     return init;
   }
   try {
@@ -29,9 +29,7 @@ export function loadRefs(projectId: string): Refs {
 }
 
 export function saveRefs(projectId: string, refs: Refs): void {
-  const file = refsFile(projectId);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(refs, null, 2));
+  atomicWriteFileSync(refsFile(projectId), JSON.stringify(refs, null, 2));
 }
 
 export function getHeadBranch(projectId: string): string {

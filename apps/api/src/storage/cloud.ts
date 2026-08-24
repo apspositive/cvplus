@@ -19,6 +19,7 @@ import {
 } from "../config";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
+import { atomicWriteFile } from "../utils/atomic";
 
 export interface CloudStorage {
   status(): Promise<CloudStatus>;
@@ -72,9 +73,8 @@ class LocalCloud implements CloudStorage {
   }
 
   async push(buf: Buffer, name: string): Promise<string> {
-    await fs.promises.mkdir(this.dir, { recursive: true });
     const key = `${newId()}-${safeName(name)}`;
-    await fs.promises.writeFile(path.join(this.dir, `${key}.zip`), buf);
+    await atomicWriteFile(path.join(this.dir, `${key}.zip`), buf);
     return key;
   }
 

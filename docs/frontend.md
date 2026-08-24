@@ -352,7 +352,12 @@ imported CV always gets a real, editable outline.
 
 ## State management
 
-One Zustand store (`src/store/useStore.ts`) with slices:
+One Zustand store (`src/store/useStore.ts`) composed of per-domain slices in
+`src/store/slices/` (one file per domain; `types.ts` owns the shared types and
+the full `CVgoodStore` shape). Every slice's `set`/`get` are typed against the
+full store, so slices cross-call each other freely (e.g. the editor slice
+reloads the working tree after a save) — the merge completes before any action
+can run:
 
 - `projects` / `archivedProjects` + `loadProjects`
 - `current` (meta + files + structure) + `loadProject`

@@ -13,7 +13,7 @@ def test_markdown_to_latex():
         "[link](http://example.com)\n"
     )
     latex = fallback.markdown_to_latex(md)
-    assert "\\section{Heading}" in latex
+    assert "\\part{Heading}" in latex
     assert "\\textbf{bold}" in latex
     assert "\\textit{italic}" in latex
     assert "\\begin{itemize}" in latex
@@ -79,7 +79,7 @@ def test_markdown_to_latex_escapes_specials():
 def test_latex_to_html():
     latex = "\\section{Intro}\n\nSome \\textbf{bold} and \\textit{italic} text."
     html = fallback.latex_to_html(latex)
-    assert "<h2>Intro</h2>" in html
+    assert "<h3>Intro</h3>" in html
     assert "<strong>bold</strong>" in html
     assert "<em>italic</em>" in html
     assert "<p>" in html
@@ -96,7 +96,7 @@ def test_latex_to_html_list():
 def test_html_to_latex():
     html = "<h1>Title</h1><p>Hello <strong>world</strong> &amp; friends</p>"
     latex = fallback.html_to_latex(html)
-    assert "\\section{Title}" in latex
+    assert "\\part{Title}" in latex
     assert "\\textbf{world}" in latex
     assert "\\&" in latex
 
@@ -347,6 +347,53 @@ def test_wrap_document_html_cv_template_with_print_options():
     assert "font-weight:300" in doc  # minimal's light name
 
 
+def test_format_round_trip_preserves_heading_levels():
+    """md -> latex -> md (and via html) must not shift heading levels."""
+    md = "# One\n\n## Two\n\n### Three\n\n###### Six\n"
+    latex = fallback.markdown_to_latex(md)
+    assert "\\part{One}" in latex
+    assert "\\chapter{Two}" in latex
+    assert "\\section{Three}" in latex
+    assert "\\paragraph{Six}" in latex
+    back = fallback.latex_to_markdown(latex)
+    assert "# One" in back
+    assert "## Two" in back
+    assert "### Three" in back
+    assert "###### Six" in back
+    # html route: md -> html -> latex -> md is level-stable too.
+    html = fallback.markdown_to_html(md)
+    latex2 = fallback.html_to_latex(html)
+    assert "\\chapter{Two}" in latex2
+    back2 = fallback.latex_to_markdown(latex2)
+    assert "## Two" in back2
+    assert "###### Six" in back2
+
+
+def test_latex_cv_section_commands_convert_and_skip_boilerplate():
+    tex = (
+        "\\documentclass[11pt,a4paper]{awesome-cv}\n"
+        "\\usepackage{fontawesome}\n"
+        "\\begin{document}\n"
+        "\\cvsection{Objective}\n"
+        "text\n"
+        "\\cvsubsection{Company}\n"
+        "\\end{document}\n"
+    )
+    html = fallback.latex_to_html(tex)
+    assert "{awesome-cv}" not in html
+    assert "{document}" not in html
+    assert "<h3>Objective</h3>" in html
+    assert "<h4>Company</h4>" in html
+    md = fallback.latex_to_markdown(tex)
+    assert "### Objective" in md
+    assert "#### Company" in md
+    # wrapper picks a class that supports \chapter so level-2 docs compile
+    doc = fallback.wrap_document_latex("\\chapter{Two}\n")
+    assert "{report}" in doc
+    plain = fallback.wrap_document_latex("\\section{One}\n")
+    assert "{article}" in plain
+
+
 def test_wrap_document_latex_passthrough_for_full_documents():
     full = "\\documentclass{article}\n\\begin{document}\nx\n\\end{document}\n"
     assert fallback.wrap_document_latex(full) == full
@@ -354,7 +401,7 @@ def test_wrap_document_latex_passthrough_for_full_documents():
 
 def test_latex_to_markdown_via_fallback():
     md = fallback.latex_to_markdown("\\section{X}\n\ntext\n")
-    assert "## X" in md
+    assert "### X" in md
     assert "text" in md
 
 
@@ -417,7 +464,7 @@ def test_pdf_generation_print_paper_and_orientation():
 def test_to_html_routing():
     assert "<h1>" in fallback.to_html("# T\n", "markdown")
     assert fallback.to_html("<b>x</b>", "html") == "<b>x</b>"
-    assert "<h2>" in fallback.to_html("\\section{X}\n", "latex")
+    assert "<h3>" in fallback.to_html("\\section{X}\n", "latex")
 
 
 def test_pdf_embeds_data_uri_images():

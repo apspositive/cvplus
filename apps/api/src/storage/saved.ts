@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DATA_DIR } from "../config";
+import { atomicWriteFileSync } from "../utils/atomic";
 
 /**
  * Per-HR shortlist of saved candidate projects ("bookmarked CVs").
@@ -23,14 +24,12 @@ export function savedProjectIds(hrId: string): string[] {
 export function saveProject(hrId: string, projectId: string): string[] {
   const ids = savedProjectIds(hrId);
   if (!ids.includes(projectId)) ids.push(projectId);
-  fs.mkdirSync(path.dirname(savedFile(hrId)), { recursive: true });
-  fs.writeFileSync(savedFile(hrId), JSON.stringify({ projectIds: ids }, null, 2));
+  atomicWriteFileSync(savedFile(hrId), JSON.stringify({ projectIds: ids }, null, 2));
   return ids;
 }
 
 export function unsaveProject(hrId: string, projectId: string): string[] {
   const ids = savedProjectIds(hrId).filter((id) => id !== projectId);
-  fs.mkdirSync(path.dirname(savedFile(hrId)), { recursive: true });
-  fs.writeFileSync(savedFile(hrId), JSON.stringify({ projectIds: ids }, null, 2));
+  atomicWriteFileSync(savedFile(hrId), JSON.stringify({ projectIds: ids }, null, 2));
   return ids;
 }
