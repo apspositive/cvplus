@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import type { ZodError } from "zod";
+import { logger } from "./logger";
 
 /** An HTTP error carrying an explicit status code. */
 export class HttpError extends Error {
@@ -29,8 +30,15 @@ export function asyncHandler(
   };
 }
 
-/** Express error middleware: maps errors to { error: message } JSON. */
-export function errorMiddleware(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+/**
+ * Express error middleware: maps errors to `{ error: message }` JSON.
+ *
+ * - `HttpError` → its status + message (the API's normal error channel).
+ * - Known framework errors (payload too large, multer uploads) → 4xx.
+ * - Anything else → **generic 500** — internal details are logged, never sent
+ *   to the client (they can leak file paths or stack internals).
+ */
+export function errorMiddleware(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   let status = 500;
   let message = "Internal server error";
 
@@ -45,11 +53,17 @@ export function errorMiddleware(err: unknown, _req: Request, res: Response, _nex
     } else if (e["name"] === "MulterError") {
       status = 400;
       message = `Upload error: ${String(e["message"] ?? e["code"] ?? "invalid file")}`;
-    } else if (typeof e["message"] === "string") {
-      message = e["message"];
     }
   }
 
-  if (status >= 500) console.error("[api] error:", err);
+  const ctx = { path: req.originalUrl, method: req.method };
+  if (status >= 500) {
+    logger.error(`Unhandled error on ${req.method} ${req.originalUrl}`, { err: err as Error });
+  } else {
+    // 4xx from framework errors — log so repeated client mistakes are visible.
+    logger.warn(`Request error ${status} on ${req.method} ${req.originalUrl}: ${message}`, ctx);
+  }
+
+  if (res.headersSent) return;
   res.status(status).json({ error: message });
 }

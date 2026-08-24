@@ -1,15 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import request from "supertest";
 import type { Express } from "express";
 import { registerUser, setupApi } from "./helpers";
 
+let app: Express;
+let dataDir: string;
+
+beforeAll(async () => {
+  ({ app, dataDir } = await setupApi());
+});
+
 describe("auth API", () => {
-  let app: Express;
-
-  beforeAll(async () => {
-    ({ app } = await setupApi());
-  });
-
   it("registers an account (first user becomes admin) and sets a session cookie", async () => {
     const res = await request(app)
       .post("/api/auth/register")
@@ -121,5 +124,66 @@ describe("auth API", () => {
       .set("x-test-user-id", "cand1")
       .set("x-test-role", "candidate")
       .expect(403);
+  });
+});
+
+describe("password reset (forgot password)", () => {
+  it("issues a reset link for an existing account and lets it change the password", async () => {
+    await registerUser(app, { email: "reset@cvgood.dev", password: "password123" });
+    const forgot = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: "reset@cvgood.dev" })
+      .expect(200);
+    expect(forgot.body.ok).toBe(true);
+    expect(forgot.body.message).toContain("reset link");
+    // Dev/test mode returns the link so the flow works without a mail server.
+    const resetLink = forgot.body.resetLink as string;
+    expect(resetLink).toContain("/login?reset=");
+    const token = new URL(resetLink).searchParams.get("reset")!;
+    expect(token.length).toBeGreaterThan(16);
+
+    // Weak passwords are rejected before touching the account.
+    await request(app).post("/api/auth/reset-password").send({ token, password: "short" }).expect(400);
+    await request(app).post("/api/auth/reset-password").send({ token, password: "newpassword456" }).expect(200);
+
+    // The new password signs in; the old one no longer works.
+    await request(app).post("/api/auth/login").send({ email: "reset@cvgood.dev", password: "newpassword456" }).expect(200);
+    await request(app).post("/api/auth/login").send({ email: "reset@cvgood.dev", password: "password123" }).expect(401);
+
+    // A used token cannot be reused.
+    await request(app).post("/api/auth/reset-password").send({ token, password: "another123" }).expect(400);
+  });
+
+  it("does not reveal whether the email exists", async () => {
+    const res = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: "nobody@cvgood.dev" })
+      .expect(200);
+    expect(res.body.ok).toBe(true);
+    expect(res.body.message).toContain("reset link");
+    expect(res.body.resetLink).toBeUndefined();
+  });
+
+  it("rejects malformed requests", async () => {
+    await request(app).post("/api/auth/forgot-password").send({ email: "not-an-email" }).expect(400);
+    await request(app).post("/api/auth/reset-password").send({ token: "", password: "longenough123" }).expect(400);
+  });
+
+  it("rejects expired reset tokens", async () => {
+    const { user } = await registerUser(app, { email: "expired@cvgood.dev", password: "password123" });
+    const forgot = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: "expired@cvgood.dev" })
+      .expect(200);
+    const token = new URL(forgot.body.resetLink as string).searchParams.get("reset")!;
+
+    // Age the stored token: rewrite the user record with an already-expired expiry.
+    const file = path.join(dataDir, "users", `${user.id}.json`);
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { passwordReset?: { token: string; expiresAt: number } };
+    if (!raw.passwordReset) throw new Error("expected a stored reset token");
+    raw.passwordReset.expiresAt = Date.now() - 1000;
+    writeFileSync(file, JSON.stringify(raw, null, 2));
+
+    await request(app).post("/api/auth/reset-password").send({ token, password: "newpassword123" }).expect(400);
   });
 });

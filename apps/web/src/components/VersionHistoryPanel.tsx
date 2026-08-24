@@ -3,7 +3,15 @@ import type { AuditEntry, DiffLine, DocVersion, DocVersionSummary } from "@cvgoo
 import { diffLines } from "@cvgood/shared";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
-import { getVersion } from "../api/client";
+import { getVersion, isBinaryPath } from "../api/client";
+import { t } from "../i18n";
+
+/**
+ * History modal (toolbar button / the Source control panel's "History"
+ * button): full version list with compare, diff, restore and audit. Clicking a
+ * row's main area jumps the *left* Explorer panel to its History tab and
+ * selects the same version there (see `focusHistoryItem`).
+ */
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString();
@@ -31,9 +39,9 @@ function DiffView({ lines }: { lines: DiffLine[] }) {
       <div className="diff-summary">
         <span className="diff-add-count">+{adds}</span>
         <span className="diff-del-count">−{dels}</span>
-        <span className="muted">line diff</span>
+        <span className="muted">{t("line diff")}</span>
       </div>
-      <div className="diff-view" role="region" aria-label="Diff">
+      <div className="diff-view" role="region" aria-label={t("Diff")}>
         {lines.map((line, i) => (
           <div key={i} className={`diff-line diff-${line.type}`}>
             <span className="diff-old">{line.oldNo ?? ""}</span>
@@ -52,11 +60,13 @@ interface CompareState {
   toId: string;
   /** Loaded diff (null while loading / not yet requested). */
   diff: { from: DocVersion; to: DocVersion; lines: DiffLine[] } | null;
+  /** True when at least one side is a binary asset — no text diff exists. */
+  binary?: boolean;
 }
 
 /**
  * Git-style version history: per-file history, compare any two snapshots,
- * restore (append-only). Committing adds history; publishing (push) freezes
+ * restore (append-only). Committing adds history; publishing freezes
  * a snapshot for HRs; `parentId` chains versions of the same file like
  * commits on a branch.
  */
@@ -71,10 +81,14 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
   const [showAudit, setShowAudit] = useState(false);
   const [viewing, setViewing] = useState<DocVersion | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /* True while the two version snapshots for the compare are being fetched. */
+  const [compareLoading, setCompareLoading] = useState(false);
+  const focusHistoryItem = useStore((s) => s.focusHistoryItem);
   const [fileFilter, setFileFilter] = useState<string | null>(null);
   const [compare, setCompare] = useState<CompareState | null>(null);
 
   useEffect(() => {
+    if (!projectId) return;
     void loadHistory(projectId);
     void loadAudit(projectId);
   }, [projectId, loadHistory, loadAudit]);
@@ -99,11 +113,18 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
 
   const loadDiff = async (fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
+    setCompareLoading(true);
     try {
       const [fromRes, toRes] = await Promise.all([getVersion(projectId, fromId), getVersion(projectId, toId)]);
+      if (isBinaryPath(fromRes.version.filePath) || isBinaryPath(toRes.version.filePath)) {
+        setCompare({ fromId, toId, diff: null, binary: true });
+        return;
+      }
       setCompare({ fromId, toId, diff: { from: fromRes.version, to: toRes.version, lines: diffLines(fromRes.version.content, toRes.version.content) } });
     } catch {
       setCompare({ fromId, toId, diff: null });
+    } finally {
+      setCompareLoading(false);
     }
   };
 
@@ -115,6 +136,9 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
       setCompare(null);
       return;
     }
+    // Set the empty compare immediately so the loading state renders while
+    // the two snapshots are being fetched.
+    setCompare({ fromId: from.id, toId: to.id, diff: null });
     void loadDiff(from.id, to.id);
   };
 
@@ -151,24 +175,26 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
   };
 
   const onRestore = (id: string, message: string) => {
-    requestConfirm(`Restore the version "${message}"? A new version is created — history is never overwritten.`, () => {
-      void doRestore(id);
-    });
+    requestConfirm(
+      t('Restore the version "{message}"? A new version is created — history is never overwritten.', { message }),
+      () => {
+        void doRestore(id);
+      },
+    );
   };
 
   const compareLabel = (v: DocVersionSummary | undefined, index: number): string =>
     v ? `#${filtered.length - index} ${shortId(v.id)} — ${v.message}` : "";
 
   return (
-    <Modal title="Version history" onClose={onClose} wide>
+    <Modal title={t("Version history")} onClose={onClose} wide>
       <div className="history-toolbar">
         <span className="muted">
-          Git-style history — commit to add an entry (auto or manual), push to publish.
-          Restoring appends a new version: nothing is lost.
+          {t("Git-style history — commit to add an entry (auto or manual), publish to go live. Restoring appends a new version: nothing is lost.")}
         </span>
         <div className="toolbar-group">
           <button className="btn btn-sm" onClick={() => { setCompare(null); setShowAudit((v) => !v); }}>
-            {showAudit ? "Versions" : "Audit log"}
+            {showAudit ? t("Versions") : t("Audit log")}
           </button>
           {!showAudit && (
             <button
@@ -178,9 +204,9 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
                 if (compare) setCompare(null);
                 else openCompare();
               }}
-              title="Compare two versions"
+              title={t("Compare two versions")}
             >
-              {compare ? "Close compare" : "Compare"}
+              {compare ? t("Close compare") : t("Compare")}
             </button>
           )}
         </div>
@@ -188,7 +214,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
 
       {showAudit ? (
         <ul className="history-list">
-          {(auditEntries ?? []).length === 0 && <p className="empty-hint">No audit entries yet.</p>}
+          {(auditEntries ?? []).length === 0 && <p className="empty-hint">{t("No audit entries yet.")}</p>}
           {auditEntries?.map((entry: AuditEntry) => (
             <li key={entry.id} className="history-row">
               <span className="badge">{entry.action}</span>
@@ -202,9 +228,9 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
       ) : (
         <>
           {files.length > 1 && (
-            <div className="history-files" role="group" aria-label="Filter by file">
+            <div className="history-files" role="group" aria-label={t("Filter by file")}>
               <button className={`chip ${fileFilter === null ? "chip-active" : ""}`} onClick={() => setFileFilter(null)}>
-                All files
+                {t("All files")}
               </button>
               {files.map((f) => (
                 <button key={f} className={`chip ${fileFilter === f ? "chip-active" : ""}`} onClick={() => { setFileFilter(f); setCompare(null); }}>
@@ -217,7 +243,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
           {compare && (
             <div className="compare-bar">
               <label>
-                From
+                {t("From")}
                 <select value={compare.fromId} onChange={(e) => selectFrom(e.target.value)} aria-label="Compare from version">
                   {filtered.map((v, i) => (
                     <option key={v.id} value={v.id}>
@@ -228,7 +254,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
               </label>
               <span className="muted">→</span>
               <label>
-                To
+                {t("To")}
                 <select value={compare.toId} onChange={(e) => selectTo(e.target.value)} aria-label="Compare to version">
                   {filtered.map((v, i) => (
                     <option key={v.id} value={v.id}>
@@ -245,12 +271,28 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
             </div>
           )}
           {compare?.diff && <DiffView lines={compare.diff.lines} />}
-          {compare && !compare.diff && <p className="empty-hint">Pick two different versions to see the diff.</p>}
+          {compare?.binary && <p className="empty-hint">{t("Binary file — no text diff available.")}</p>}
+          {compare && compareLoading && (
+            <div className="diff-loading" role="status">
+              <span className="spinner spinner-sm" aria-hidden="true" />
+              <span>{t("Loading diff…")}</span>
+            </div>
+          )}
+          {compare && !compare.diff && !compareLoading && !compare.binary && (
+            <p className="empty-hint">{t("Pick two different versions to see the diff.")}</p>
+          )}
 
           <ul className="history-list">
             {filtered.map((v) => (
               <li key={v.id} className="history-row">
-                <div className="history-main">
+                <button
+                  className="history-main history-jump"
+                  onClick={() => {
+                    focusHistoryItem(projectId, v.id);
+                    onClose();
+                  }}
+                  title={t("Open in the left History tab")}
+                >
                   <span className="history-msg">
                     <span className="commit-dot" aria-hidden="true" />
                     {v.message}
@@ -258,30 +300,34 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
                   <span className="muted">
                     {shortId(v.id)} · {v.filePath} · {shortId(v.authorId)} · {fmtDate(v.createdAt)} · {(v.size / 1024).toFixed(1)} KB
                   </span>
-                </div>
+                </button>
                 <div className="row-actions">
                   <button className="btn btn-sm" onClick={() => void viewVersion(v.id)}>
-                    View
+                    {t("View")}
                   </button>
                   <button className="btn btn-sm" onClick={() => pickDiff(v)} disabled={!v.parentId && filtered.length === 1}>
-                    Diff
+                    {t("Diff")}
                   </button>
                   <button className="btn btn-sm" disabled={busyId === v.id} onClick={() => onRestore(v.id, v.message)}>
-                    {busyId === v.id ? "Restoring…" : "Restore"}
+                    {busyId === v.id ? t("Restoring…") : t("Restore")}
                   </button>
                 </div>
               </li>
             ))}
           </ul>
           {filtered.length === 0 && (
-            <p className="empty-hint">No versions yet — save the document to create one.</p>
+            <p className="empty-hint">{t("No versions yet — save the document to create one.")}</p>
           )}
         </>
       )}
 
       {viewing && (
-        <Modal title={`Version — ${viewing.message}`} onClose={() => setViewing(null)} wide>
-          <pre className="version-content">{viewing.content}</pre>
+        <Modal title={t("Version — {message}", { message: viewing.message })} onClose={() => setViewing(null)} wide>
+          {isBinaryPath(viewing.filePath) ? (
+            <p className="empty-hint">{t("Binary file — use Restore to get its content back.")}</p>
+          ) : (
+            <pre className="version-content">{viewing.content}</pre>
+          )}
         </Modal>
       )}
     </Modal>

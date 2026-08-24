@@ -26,7 +26,7 @@ export const DEFAULT_COLUMNS: Record<ColumnRegion, number> = {
 
 export const COLUMN_LIMITS: Record<ColumnRegion, { min: number; max: number }> = {
   explorer: { min: 180, max: 420 },
-  assistant: { min: 240, max: 480 },
+  assistant: { min: 240, max: 960 },
   convList: { min: 180, max: 480 },
 };
 

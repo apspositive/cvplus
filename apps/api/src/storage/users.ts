@@ -18,10 +18,18 @@ export interface OAuthIdentity {
   linkedAt: string;
 }
 
+/** A pending password-reset token ("forgot password"). */
+interface PasswordReset {
+  token: string;
+  /** Expiry as ms since epoch. */
+  expiresAt: number;
+}
+
 /** Stored user record (may include a password hash and linked OAuth identities). */
 interface StoredUser extends User {
   passwordHash: string;
   oauth?: Record<string, OAuthIdentity>;
+  passwordReset?: PasswordReset;
 }
 
 function userFile(id: string): string {
@@ -210,4 +218,40 @@ export function setUserRole(id: string, role: UserRole): User {
   raw.role = role;
   writeStored(raw);
   return toPublic(raw);
+}
+
+/* ------------------------------ password reset ------------------------------ */
+
+/** Store a password-reset token with an expiry (ms since epoch). */
+export function setPasswordReset(id: string, token: string, expiresAt: number): void {
+  const raw = readStored(id);
+  if (!raw) throw new HttpError(404, "User not found");
+  raw.passwordReset = { token, expiresAt };
+  writeStored(raw);
+}
+
+/** Replace the password hash (password reset). Clears any pending reset token. */
+export function setPassword(id: string, passwordHash: string): void {
+  const raw = readStored(id);
+  if (!raw) throw new HttpError(404, "User not found");
+  raw.passwordHash = passwordHash;
+  delete raw.passwordReset;
+  writeStored(raw);
+}
+
+/** Find a user with a matching, unexpired reset token. */
+export function findUserByResetToken(token: string): StoredUser | null {
+  if (!token || !fs.existsSync(USERS_DIR)) return null;
+  for (const entry of fs.readdirSync(USERS_DIR)) {
+    if (!entry.endsWith(".json")) continue;
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(USERS_DIR, entry), "utf8")) as StoredUser;
+      if (raw.passwordReset?.token === token) {
+        return raw.passwordReset.expiresAt > Date.now() ? raw : null;
+      }
+    } catch {
+      // skip corrupt user files
+    }
+  }
+  return null;
 }

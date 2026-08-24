@@ -55,7 +55,7 @@ describe("global activity feed (git-reflog)", () => {
     const project = created.body as ProjectMeta;
     await agent.patch(`/api/projects/${project.id}`).send({ archived: true }).expect(200);
     await agent.patch(`/api/projects/${project.id}`).send({ archived: false }).expect(200);
-    await agent.post(`/api/projects/${project.id}/publish`).expect(200);
+    await agent.post(`/api/projects/${project.id}/publish`).send({ salary: { amount: 100, currency: "USD", rate: "hour" } }).expect(200);
 
     const feed = await agent.get("/api/activity").expect(200);
     const actions = (feed.body.entries as ActivityEntry[]).map((e) => e.action);

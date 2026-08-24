@@ -45,10 +45,12 @@
   font-size: 12px;
 }
 
+/* The shell never scrolls — it locks to the viewport. Each page/column
+   below manages its own vertical scroll (overflow-y: auto). */
 .app-main {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .section-title {
@@ -94,6 +96,8 @@
 /* ------------------------------ catalogue ------------------------------- */
 
 .catalogue {
+  height: 100%;
+  overflow-y: auto;
   width: 100%;
   padding: 0 0 40px;
 }
@@ -130,18 +134,237 @@
 .project-card-main {
   cursor: pointer;
   flex: 1;
+  /* Allow the title to shrink and truncate instead of overflowing. */
+  min-width: 0;
 }
-
 .project-card-title {
   margin: 0 0 6px;
   font-size: 16px;
   font-weight: 600;
+  /* Long names truncate with an ellipsis instead of touching the card edge. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .project-card-badges {
   display: flex;
   gap: 6px;
   margin-bottom: 8px;
+}
+
+/* Star rating (independent of the color label): gold filled stars. */
+.star-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.star {
+  background: none;
+  border: none;
+  padding: 0 1px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.star:hover {
+  color: var(--text);
+}
+
+/* Explicit "clear rating" — the only way to remove a rating (clicking the
+   current star just re-sets it, so it never silently clears). */
+.star-clear {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  margin-left: 3px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.star-clear:hover {
+  color: var(--danger);
+}
+
+.star-on {
+  color: #e0b450;
+}
+
+.star-rating-compact .star {
+  font-size: 12px;
+}
+
+/* Color label palette (independent of the rating). The label-X classes only
+   define `--label-color`; the swatch, the picker options and the tile tint
+   all inherit it. */
+.label-red {
+  --label-color: #f07168;
+}
+
+.label-orange {
+  --label-color: #f5a05a;
+}
+
+.label-yellow {
+  --label-color: #e0b450;
+}
+
+.label-green {
+  --label-color: #4fae6e;
+}
+
+.label-blue {
+  --label-color: #5a9bf5;
+}
+
+.label-purple {
+  --label-color: #a97ff5;
+}
+
+.label-pink {
+  --label-color: #f27baa;
+}
+
+.label-cyan {
+  --label-color: #3fc7d6;
+}
+
+/* The footer swatch button: a filled circle when labeled, an outline when not. */
+.color-label-wrap {
+  position: relative;
+}
+
+.color-label {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--label-color, var(--muted));
+  background: var(--label-color, transparent);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.color-label:hover {
+  border-color: var(--label-color, var(--text));
+}
+
+/* The palette opens as a "revolver": a transparent ring of chambers centered
+   on the trigger button (which stays visible in the middle). The whole
+   cylinder spins open (rotation + scale), then the chambers pop in one by
+   one. */
+.color-label-revolver {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 41;
+  width: 0;
+  height: 0;
+  animation: color-revolver-in 0.3s cubic-bezier(0.2, 0.9, 0.25, 1.12) both;
+}
+
+@keyframes color-revolver-in {
+  from {
+    transform: translate(-50%, -50%) rotate(-51deg) scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+/* One chamber per option, arranged around the trigger on the ring. */
+.color-option {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  transform-origin: center;
+  transform: rotate(var(--angle)) translateY(-42px) rotate(calc(var(--angle) * -1));
+  animation: color-chamber-pop 0.24s ease-out both;
+  animation-delay: calc(var(--i) * 24ms);
+}
+
+@keyframes color-chamber-pop {
+  from {
+    transform: rotate(var(--angle)) translateY(-42px) rotate(calc(var(--angle) * -1)) scale(0.3);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(var(--angle)) translateY(-42px) rotate(calc(var(--angle) * -1)) scale(1);
+    opacity: 1;
+  }
+}
+
+.color-option .color-swatch {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.12s ease;
+}
+
+.color-option:hover .color-swatch {
+  transform: scale(1.18);
+}
+
+.color-option-active .color-swatch {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.color-swatch {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--label-color);
+}
+
+/* The "no color" chamber: transparent with a dashed ring and a diagonal
+   slash so it reads as the cleared/empty state. */
+.color-swatch-empty {
+  border: 1.5px dashed var(--muted);
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.75px),
+    var(--muted) calc(50% - 0.75px),
+    var(--muted) calc(50% + 0.75px),
+    transparent calc(50% + 0.75px)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .color-label-revolver,
+  .color-option {
+    animation: none;
+  }
+}
+
+.project-card.label-red,
+.project-card.label-orange,
+.project-card.label-yellow,
+.project-card.label-green,
+.project-card.label-blue,
+.project-card.label-purple,
+.project-card.label-pink,
+.project-card.label-cyan {
+  border-top: 3px solid var(--label-color);
+  /* The whole tile takes a wash of the label color (subtle enough to keep
+     the content readable). `color-mix` is unsupported → the rule is dropped
+     and the plain .card background stays. */
+  background: color-mix(in srgb, var(--label-color) 10%, var(--bg-panel));
 }
 
 .project-card-stats {
@@ -164,6 +387,14 @@
   padding-top: 10px;
 }
 
+/* Rating footer: stars bottom-left, colored label bottom-right. */
+.project-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .archived-section {
   padding: 20px;
 }
@@ -180,17 +411,44 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 .ws-topbar {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
   flex: none;
   flex-wrap: wrap;
+}
+
+/* Left cell: exactly the Explorer column's width (default matches the
+   .explorer CSS width; the inline style mirrors the live resize width). Its
+   content is padded like the explorer's file sections (10px), so the
+   document name/status align with the file rows below. */
+.ws-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 260px;
+  flex: none;
+  min-width: 0;
+  padding: 8px 10px;
+  border-right: 1px solid var(--border);
+  box-sizing: border-box;
+}
+
+/* Right cell: starts exactly at the editor/preview column's left edge. */
+.ws-topbar-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
 }
 
 .ws-name {
@@ -198,8 +456,11 @@
   border: 1px solid transparent;
   font-size: 15px;
   font-weight: 600;
-  min-width: 140px;
-  max-width: 280px;
+  /* The document name fills the header cell; the save status sits at the
+     right edge. */
+  flex: 1;
+  min-width: 0;
+  max-width: none;
 }
 
 .ws-name:hover {
@@ -215,6 +476,7 @@
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
+  flex: none;
 }
 
 .save-saving {
@@ -230,7 +492,8 @@
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-  overflow: hidden;
+  /* Visible so the Export dropdown (a .menu inside the block) isn't clipped. */
+  overflow: visible;
 }
 
 .ws-tab {
@@ -239,6 +502,15 @@
   padding: 5px 14px;
   color: var(--muted);
   font-size: 13px;
+  cursor: pointer;
+}
+
+.ws-tab:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+.ws-tab:last-child {
+  border-radius: 0 5px 5px 0;
 }
 
 .ws-tab-active {
@@ -247,10 +519,59 @@
   font-weight: 600;
 }
 
+/* Working-format switcher (MD | LaTeX | HTML) — pinned to the right corner
+   of the editor column, next to the AI panel toggle. */
+.format-switch {
+  display: inline-flex;
+  margin-left: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.format-switch-btn {
+  background: none;
+  border: none;
+  padding: 5px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.format-switch-btn + .format-switch-btn {
+  border-left: 1px solid var(--border);
+}
+
+.format-switch-btn:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.format-switch-active,
+.format-switch-btn:disabled {
+  background: var(--accent-dim);
+  color: var(--accent);
+  cursor: default;
+}
+
+/* Side-panel toggle (sources + AI) — pinned right after the format switcher. */
+.panel-toggle {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.panel-toggle-glyph {
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 700;
+}
+
 .ws-body {
   flex: 1;
   min-height: 0;
   display: flex;
+  overflow: hidden;
 }
 
 /* -------------------------------- explorer ------------------------------ */
@@ -262,7 +583,48 @@
   background: var(--bg-panel);
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow: hidden;
+}
+
+/* VS Code-style view tabs: Project content ↔ Source control. */
+.explorer-tabs {
+  flex: none;
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.explorer-tab {
+  flex: 1;
+  padding: 8px 10px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.explorer-tab:hover {
+  color: var(--text);
+}
+
+.explorer-tab-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+/* Tab content — the only scrollable region of the panel, so the tab row
+   stays fixed while files/sections or source control scroll. */
+.explorer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .explorer-section {
@@ -284,6 +646,9 @@
 }
 
 .explorer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -361,18 +726,50 @@
 
 .row-actions .icon-btn {
   font-size: 12px;
-  padding: 2px 4px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
 }
 
 .section-tree {
   font-size: 13px;
 }
 
+/* Full-text search over the open document, grouped by section. */
+.section-search {
+  width: 100%;
+  margin-bottom: 6px;
+  font: inherit;
+  font-size: 13px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+}
+
+.section-search:focus {
+  border-color: var(--accent);
+}
+
+.section-search-meta {
+  margin: 0 0 6px;
+}
+
+.section-tree mark {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
 .tree-row {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border-radius: 6px;
   cursor: pointer;
 }
@@ -457,6 +854,13 @@
   flex-direction: column;
 }
 
+/* Drag & drop highlight: images can be dropped onto the files tab, the
+   editor window and the chat (uploaded to assets/ + inserted as markdown). */
+.drop-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
 .editor-toolbar {
   display: flex;
   align-items: center;
@@ -477,16 +881,90 @@
   white-space: nowrap;
 }
 
+.editor-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .cm-wrap {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
-/* @uiw/react-codemirror renders a .cm-theme wrapper with no height of its
-   own — bound it so the editor (and its internal scroller) fills the pane
-   instead of growing with the content and getting clipped unscrollable. */
-.cm-wrap .cm-theme {
+/* Read-only preview of binary assets (images, original PDFs) opened from the
+   files tab — rendered in the editor window without an editor (no editing). */
+.asset-viewer {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--bg);
+  overflow: auto;
+}
+
+/* The inline image editor fills the viewer width so the tool rows fit. */
+.asset-viewer .image-editor {
+  width: 100%;
+}
+
+.asset-viewer img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  background: #fff;
+}
+
+.asset-viewer iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.asset-viewer-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
+/* Rendered images in the editor: `![alt](src)` (incl. base64 data URIs) is
+   hidden behind this widget — the markdown itself stays in the document. */
+.cm-image-widget {
+  max-width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  vertical-align: middle;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  margin: 2px 0;
+}
+
+.cm-image-block {
+  display: block;
+  margin: 8px auto;
+  box-shadow: var(--shadow);
+}
+
+/* @uiw/react-codemirror renders a single wrapper div — its class is
+   `cm-theme-dark` / `cm-theme-light` (built as "cm-theme-" + theme) — with
+   no height of its own. Bound it so the editor (and its internal scroller)
+   fills the pane instead of growing with the content and getting clipped
+   unscrollable. */
+.cm-wrap .cm-theme,
+.cm-wrap .cm-theme-dark,
+.cm-wrap .cm-theme-light {
   height: 100%;
 }
 
@@ -495,7 +973,38 @@
 }
 
 .cm-wrap .cm-scroller {
+  height: 100%;
   overflow: auto;
+}
+
+/* The section under the cursor (the "current block") is tinted so it stands
+   out while the rest of the document stays normal (see EditorPane). */
+.cm-wrap .cm-editor .cm-line.cm-section-active {
+  background: var(--accent-dim);
+}
+
+/* Source-control diffs rendered in the editor window (@codemirror/merge
+   side-by-side view). The package docs: style .cm-mergeView with a height
+   and overflow:auto to make it scrollable. */
+.merge-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.merge-wrap .cm-mergeView {
+  height: 100%;
+  overflow: auto;
+}
+
+.merge-wrap .cm-mergeView .cm-editor {
+  font-size: 13.5px;
+}
+
+/* The gap between the two editors follows the panel instead of the package's
+   hardcoded light/dark gray. */
+.merge-wrap .cm-mergeView .cm-merge-gap {
+  background: var(--bg-panel);
 }
 
 .editor-status {
@@ -547,6 +1056,36 @@
   width: 1em;
 }
 
+/* Language switcher (header) */
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 5px 8px;
+  /* Same height as the theme toggle so the header controls align. */
+  height: 28px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.lang-toggle:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+  border-color: var(--muted);
+}
+
+.lang-code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
 .preview-skin-caret {
   color: var(--muted);
   font-size: 0.8em;
@@ -575,6 +1114,123 @@
   border: none;
   width: 100%;
   background: #fff;
+}
+
+/* ----------------------------- preview rulers ---------------------------
+   Horizontal + vertical rulers frame the preview document (like a design
+   tool). Clicking a ruler (or the corner) cycles the unit: px → cm → in,
+   persisted in localStorage. */
+.preview-rulers {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  grid-template-rows: 18px 1fr;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.preview-rulers .preview-frame {
+  grid-area: 2 / 2;
+  /* Replaced elements with an intrinsic ratio ignore grid stretch — set an
+     explicit height so the frame always fills the pane's available height. */
+  height: 100%;
+}
+
+.ruler-corner {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-raised);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ruler-corner:hover {
+  color: var(--accent);
+}
+
+.ruler {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-raised);
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ruler-h {
+  grid-area: 1 / 2;
+  border-bottom: 1px solid var(--border);
+}
+
+.ruler-v {
+  grid-area: 2 / 1;
+  border-right: 1px solid var(--border);
+}
+
+.ruler-tick {
+  position: absolute;
+  background: var(--muted);
+  pointer-events: none;
+}
+
+.ruler-h .ruler-tick {
+  top: 0;
+  width: 1px;
+}
+
+.ruler-h .ruler-tick-major {
+  height: 12px;
+  opacity: 0.9;
+}
+
+.ruler-h .ruler-tick-minor {
+  height: 5px;
+  opacity: 0.5;
+}
+
+.ruler-v .ruler-tick {
+  left: 0;
+  height: 1px;
+}
+
+.ruler-v .ruler-tick-major {
+  width: 12px;
+  opacity: 0.9;
+}
+
+.ruler-v .ruler-tick-minor {
+  width: 5px;
+  opacity: 0.5;
+}
+
+.ruler-label {
+  position: absolute;
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ruler-h .ruler-label {
+  top: 2px;
+  margin-left: 3px;
+}
+
+.ruler-v .ruler-label {
+  top: 0;
+  left: 3px;
+  transform-origin: left top;
+  transform: rotate(-90deg) translate(-100%, 0);
 }
 
 .preview-center {
@@ -621,7 +1277,8 @@
   flex: 1;
   min-width: 0;
   font-size: 12px;
-  padding: 4px 6px;
+  height: 24px;
+  padding: 0 6px;
 }
 
 .assistant-chips {
@@ -918,13 +1575,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100%;
+  height: 100%;
+  overflow-y: auto;
   padding: 2rem;
 }
 
 .login-card {
   width: 100%;
   max-width: 400px;
+  margin: auto; /* center, but stay reachable when taller than the viewport */
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -1041,6 +1700,27 @@
   font-size: 0.78rem;
 }
 
+/* Text-style button used for secondary actions on the login card (e.g. forgot password). */
+.link-btn {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-btn:hover {
+  color: var(--text);
+}
+
+.info-text {
+  color: var(--accent);
+}
+
 /* ------------------------------------------------------------------ */
 /* Header navigation & user menu                                        */
 /* ------------------------------------------------------------------ */
@@ -1124,8 +1804,14 @@
   flex-direction: column;
 }
 
+/* As its own Explorer tab the panel fills the view — no bottom border. */
+.sc-panel-tab {
+  border-bottom: none;
+  flex: 1;
+}
+
 .sc-header {
-  margin-bottom: 4px;
+  margin-bottom: 8px; /* matches the .sc-body gap — one rhythm in the panel */
 }
 
 .sc-toggle-btn {
@@ -1201,7 +1887,7 @@
   width: 100%;
   background: none;
   border: none;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border-radius: 6px;
   font-size: 13px;
   cursor: pointer;
@@ -1258,7 +1944,8 @@
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 5px 8px;
+  height: 28px; /* matches the .btn-sm Commit button next to it */
+  padding: 0 8px;
   outline: none;
 }
 
@@ -1323,6 +2010,265 @@
   flex: none;
 }
 
+/* Committed files (selectable) + side-by-side 2-column diff. */
+.sc-committed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.sc-commits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.sc-commit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sc-commit-row:hover {
+  background: var(--bg-hover);
+}
+
+.sc-commit-active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+
+.sc-commit-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sc-commit-path {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-commit-msg {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-commit-meta {
+  color: var(--muted);
+  font-size: 11px;
+  flex: none;
+}
+
+/* Branches (History tab) */
+.sc-branch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.sc-branch-name {
+  flex: 1;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-branch-active .sc-branch-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Branch/tag sections (History tab): one consistent 8px vertical rhythm, the
+   same as .sc-body — the add-tag input row gets a real gap below the tags. */
+.sc-refs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-refs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The generic .section-title has a bottom margin; inside a flex head the
+   row's own gap provides the spacing. */
+.sc-refs-head .section-title {
+  margin: 0;
+}
+
+/* Tags tab (git-style refs, moved out of the History panel) */
+.sc-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+}
+
+.sc-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+}
+
+.sc-tag-published {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.sc-tag-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sc-tag-name {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-tag-msg,
+.sc-tag-date {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Document tags (auto + manual) — added/removed in the History panel */
+.doc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+}
+
+.tag-remove {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  margin-left: 4px;
+  font-size: 11px;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.tag-remove:hover {
+  opacity: 1;
+}
+
+.sc-tag-add {
+  display: flex;
+  gap: 6px;
+}
+
+.sc-tag-add .sc-commit-input {
+  flex: 1;
+}
+
+/* Published document view (publish line in the editor window) */
+.published-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.published-doc {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 1.5rem;
+  background: var(--bg);
+}
+
+.published-doc .cv-content {
+  max-height: none;
+  min-height: 100%;
+}
+
+/* Salary expectations form (before publishing) */
+.salary-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0 6px;
+}
+
+.salary-preview {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.publish-salary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.publish-tags {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.published-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
 /* ------------------------------------------------------------------ */
 /* Version history                                                      */
 /* ------------------------------------------------------------------ */
@@ -1362,6 +2308,23 @@
   flex-direction: column;
   gap: 0.2rem;
   min-width: 0;
+}
+
+/* The row's main area is a jump button: it switches the left panel to its
+   History tab and selects this version there. Reset the button chrome. */
+.history-main.history-jump {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  flex: 1;
+}
+
+.history-main.history-jump:hover .history-msg {
+  color: var(--accent);
 }
 
 .history-msg {
@@ -1411,6 +2374,16 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+/* Shown while the two compared snapshots are being fetched. */
+.diff-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .compare-bar label {
@@ -1475,7 +2448,7 @@
   display: flex;
   gap: 0.5rem;
   padding: 1px 0.6rem;
-  min-width: max-content;
+  min-width: 0;
 }
 
 .diff-old,
@@ -1495,8 +2468,11 @@
 }
 
 .diff-text {
-  white-space: pre;
+  white-space: pre-wrap;
+  word-break: break-word;
   color: var(--text);
+  flex: 1;
+  min-width: 0;
 }
 
 .diff-add {
@@ -1585,6 +2561,8 @@
 
 .hr-page {
   width: 100%;
+  height: 100%;
+  overflow-y: auto;
   padding: 1.5rem;
   display: flex;
   flex-direction: column;
@@ -1984,6 +2962,14 @@
   flex-wrap: wrap;
 }
 
+/* Rating cell: compact stars plus the color-label swatch, on the 8px rhythm. */
+.table-rating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 .catalogue-count {
   color: var(--muted);
   font-size: 0.85rem;
@@ -2004,6 +2990,16 @@
   border: none;
   border-top: 1px solid var(--border);
   margin: 6px 4px;
+}
+
+/* Small uppercase label for a group of menu options (e.g. CV templates). */
+.menu-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 6px 10px 2px;
 }
 
 .print-options {
@@ -2044,9 +3040,27 @@
 }
 
 .print-field select {
-  padding: 3px 6px;
+  padding: 0 6px;
   font-size: 12px;
+  height: 24px;
   min-width: 0;
+  width: 100%;
+}
+
+/* The print options live in their own dropdown on the preview page: wider
+   than the generic menu (the 3-column paper/orientation/pages grid needs
+   room), and without the export-list separator that `.print-options` was
+   originally styled for. */
+.print-menu {
+  min-width: 300px;
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+}
+
+.print-menu .print-options {
+  border-top: none;
+  margin-top: 0;
+  padding: 0;
 }
 
 @media (max-width: 480px) {
@@ -2096,6 +3110,18 @@
     max-height: 32vh;
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+  /* The header cells follow the stacked columns: name row and tabs row each
+     take the full width. */
+  .ws-topbar-left {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .ws-topbar-right {
+    width: 100%;
+    padding: 8px 12px;
+    flex-wrap: wrap;
   }
   .assistant {
     position: fixed;
@@ -2190,4 +3216,99 @@
   .ws-tabs .ws-tab {
     padding: 5px 10px;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* In-app image editor (rotate / crop / resize / filters)               */
+/* ------------------------------------------------------------------ */
+
+.image-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.image-editor-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.image-editor-canvas {
+  max-width: 100%;
+  max-height: 60vh;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  touch-action: none;
+}
+
+.image-editor-cropping {
+  cursor: crosshair;
+}
+
+.image-editor-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.image-editor-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.image-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.image-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.image-editor-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.image-editor-field input {
+  width: 90px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.image-editor-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.image-editor-label {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.image-editor-filters {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.image-editor-filters .chips {
+  flex: 1;
 }

@@ -109,9 +109,10 @@ router.post(
 );
 
 /**
- * Upload an image into the project (default folder `images/`), so it can be
- * referenced from documents (`![alt](images/x.png)`) and included in exports.
- * Returns the stored file info — the caller inserts the reference.
+ * Upload an image into the project (default folder `assets/` — the same
+ * level as `originals/`), so it can be referenced from documents
+ * (`![alt](assets/x.png)`) and included in exports. Returns the stored file
+ * info — the caller inserts the reference.
  */
 router.post(
   "/projects/:id/files/upload",
@@ -121,10 +122,14 @@ router.post(
     access(req, req.user as AuthUser);
     if (!req.file) throw new HttpError(400, "No file uploaded (field 'file')");
     if (!isImageFilename(req.file.originalname)) {
-      throw new HttpError(400, "Only image files are supported (png / jpg / jpeg / gif / webp / svg / bmp / avif)");
+      throw new HttpError(
+        400,
+        "Only image files are supported (png / jpg / jpeg / gif / webp / svg / bmp / ico / tif / tiff / avif / apng / jfif / heic / heif)",
+      );
     }
     const name = safeFileName(req.file.originalname);
-    const dir = typeof req.body?.dir === "string" && req.body.dir.trim() ? validateRelPath(req.body.dir.trim()) : "images";
+    const dir =
+      typeof req.body?.dir === "string" && req.body.dir.trim() ? validateRelPath(req.body.dir.trim()) : "assets";
     const rel = uniquePath(getProject(req.params.id), `${dir}/${name}`);
     await writeFile(req.params.id, rel, req.file.buffer);
     appendActivity({
@@ -137,6 +142,44 @@ router.post(
     const info = listFiles(req.params.id).find((f) => f.path === rel);
     if (!info) throw new HttpError(500, "Uploaded file not found");
     res.status(201).json({ file: fileInfo(info) });
+  }),
+);
+
+/**
+ * Overwrite an existing binary asset with edited bytes (the in-app image
+ * editor: rotate / crop / resize / filters). The stored path stays the same,
+ * so document references keep working. Multipart field `file`, like upload.
+ */
+router.post(
+  "/projects/:id/files/*/overwrite",
+  requireAuth,
+  upload.single("file"),
+  asyncHandler(async (req, res) => {
+    const meta = access(req, req.user as AuthUser);
+    const rel = wildcardPath(req);
+    if (!isBinaryFilename(rel)) throw new HttpError(400, "Only binary asset files can be overwritten");
+    if (!listFiles(req.params.id).some((f) => f.path === rel)) throw new HttpError(404, `File not found: ${rel}`);
+    if (!req.file) throw new HttpError(400, "No file uploaded (field 'file')");
+    await writeFile(req.params.id, rel, req.file.buffer);
+    // Image edits are versioned like document saves, so the History panel can
+    // restore any previous state. Binary bytes are stored base64 in the
+    // append-only version log (restores decode them back for binary paths).
+    appendVersion({
+      projectId: req.params.id,
+      filePath: rel,
+      content: req.file.buffer.toString("base64"),
+      message: `Edited ${path.basename(rel)}`,
+      authorId: (req.user as { id: string }).id,
+      size: req.file.buffer.byteLength,
+    });
+    appendActivity({
+      actorId: (req.user as { id: string }).id,
+      action: "file.edited",
+      detail: rel,
+      projectId: req.params.id,
+      projectName: getProject(req.params.id).name,
+    });
+    res.json({ ok: true, path: rel });
   }),
 );
 

@@ -1,10 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth, requireRole } from "../auth/middleware";
 import type { HrCandidateDetail, DocFormat } from "@cvgood/shared";
-import { publishedCandidates, searchCandidates } from "../search";
+import { requireAuth, requireRole } from "../auth/middleware";
+import { candidateItem, publishedCandidates, searchCandidates } from "../search";
 import { publishedSnapshot } from "../storage/publishing";
-import { findUser } from "../storage/users";
 import { addNote, deleteNote, listNotes } from "../storage/notes";
 import { savedProjectIds, saveProject, unsaveProject } from "../storage/saved";
 import { appendAudit } from "../storage/audit";
@@ -63,24 +62,9 @@ router.get(
     const snapshot = publishedSnapshot(req.params.projectId);
     const meta = getProject(req.params.projectId);
     if (!snapshot || meta.published !== true) throw new HttpError(404, "Candidate not found or not published");
-    const owner = findUser(meta.ownerId);
-    const profile = owner?.profile ?? { headline: "", skills: [], location: "", tags: [], bio: "" };
     const saved = savedProjectIds(me.id);
     const detail: HrCandidateDetail = {
-      projectId: meta.id,
-      title: meta.name,
-      ownerId: meta.ownerId,
-      ownerName: owner?.name ?? meta.ownerId.slice(0, 8),
-      headline: profile.headline ?? "",
-      skills: profile.skills ?? [],
-      location: profile.location ?? "",
-      tags: profile.tags ?? [],
-      format: meta.format,
-      words: snapshot.content.split(/\s+/).filter(Boolean).length,
-      updatedAt: meta.updatedAt,
-      publishedAt: snapshot.publishedAt,
-      savedByMe: saved.includes(meta.id),
-      notesCount: listNotes(meta.id, me.id).length,
+      ...candidateItem({ meta, snapshot }, me.id, saved.includes(meta.id)),
       content: snapshot.content,
     };
     // Personal-data safety: record that an HR viewed this CV.
@@ -139,25 +123,7 @@ router.get("/hr/saved", asyncHandler(async (req, res) => {
   const me = req.user as { id: string };
   const ids = new Set(savedProjectIds(me.id));
   const candidates = publishedCandidates().filter((c) => ids.has(c.meta.id));
-  res.json({ items: candidates.map((c) => {
-    const owner = findUser(c.meta.ownerId);
-    return {
-      projectId: c.meta.id,
-      title: c.meta.name,
-      ownerId: c.meta.ownerId,
-      ownerName: owner?.name ?? c.meta.ownerId.slice(0, 8),
-      headline: owner?.profile.headline ?? "",
-      skills: owner?.profile.skills ?? [],
-      location: owner?.profile.location ?? "",
-      tags: owner?.profile.tags ?? [],
-      format: c.meta.format,
-      words: c.snapshot.content.split(/\s+/).filter(Boolean).length,
-      updatedAt: c.meta.updatedAt,
-      publishedAt: c.snapshot.publishedAt,
-      savedByMe: true,
-      notesCount: listNotes(c.meta.id, me.id).length,
-    };
-  }) });
+  res.json({ items: candidates.map((c) => candidateItem(c, me.id, true)) });
 }));
 
 router.post(

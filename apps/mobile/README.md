@@ -9,11 +9,14 @@ OS keychain (`expo-secure-store` → Keychain / Keystore).
 
 - **Auth** — login / register, session restore, auto-logout on 401.
 - **Catalogue** — project list, create, archive/restore, delete.
-- **Workspace** — files, **publish/unpublish** (the consent toggle), import from
-  the device (`expo-document-picker`), simple text editor, **section tree**
-  (create/rename/delete), **version history** (view list + restore) and audit.
-- **HR workspace** — candidate search/filter, CV viewer (WebView-rendered from
-  the published snapshot), private notes, shortlist, messaging.
+- **Workspace** — files, **publish/unpublish** (the consent toggle; publishing
+  requires **salary expectations** — amount, currency, rate hour/day/month/year),
+  import from the device (`expo-document-picker`), simple text editor,
+  **section tree** (create/rename/delete), **version history** (view list +
+  restore) and audit.
+- **HR workspace** — candidate search/filter (cards show the salary
+  expectation + internal cost rating), CV viewer (WebView-rendered from the
+  published snapshot), private notes, shortlist, messaging.
 - **Messages** — conversation list, thread with read receipts.
 - **Settings** — API base URL (required on physical devices), profile edit.
 

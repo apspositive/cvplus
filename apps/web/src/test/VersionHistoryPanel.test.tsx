@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { DocVersion } from "@cvgood/shared";
 import VersionHistoryPanel from "../components/VersionHistoryPanel";
 import * as client from "../api/client";
 import { useStore } from "../store/useStore";
@@ -145,5 +146,41 @@ describe("VersionHistoryPanel (git-style)", () => {
 
     expect(await screen.findByText("Experience")).toBeInTheDocument();
     expect(screen.getByText(/^\+\d+$/)).toBeInTheDocument();
+  });
+
+  it("shows a loading spinner while the diff snapshots are being fetched", async () => {
+    // Two separate gates so each side of the compare resolves to its own
+    // snapshot (the same release for both would render "v2 → v2").
+    let releaseFrom!: (v: unknown) => void;
+    let releaseTo!: (v: unknown) => void;
+    const gateFrom = new Promise((resolve) => {
+      releaseFrom = resolve;
+    });
+    const gateTo = new Promise((resolve) => {
+      releaseTo = resolve;
+    });
+    vi.mocked(client.getVersion).mockImplementation(async (_id, versionId) =>
+      (versionId === "v2" ? gateFrom : gateTo) as unknown as Promise<{ version: DocVersion }>,
+    );
+
+    const user = userEvent.setup();
+    render(<VersionHistoryPanel projectId="p1" onClose={() => undefined} />);
+    await screen.findByText("All files");
+
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+
+    // While the snapshots are in flight the spinner + label show instead of
+    // the misleading "pick two versions" hint.
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Loading diff…");
+    expect(screen.queryByText("Pick two different versions to see the diff.")).not.toBeInTheDocument();
+
+    releaseFrom!({ version: { id: "v2", filePath: "main.md", message: "Saved", authorId: "u1", createdAt: "2026-01-02T00:00:00.000Z", size: 30, parentId: "v1", content: "# CV\n\nSkills\n" } });
+    releaseTo!({ version: { id: "v3", filePath: "main.md", message: "Saved", authorId: "u1", createdAt: "2026-01-03T00:00:00.000Z", size: 40, parentId: "v2", content: "# CV\n\nSkills\n\nExperience\n" } });
+
+    // The compare resolves and the loading state clears.
+    expect(await screen.findByText(/v2 → v3/)).toBeInTheDocument();
+    expect(screen.getByText("Experience")).toBeInTheDocument();
+    expect(screen.queryByText("Loading diff…")).not.toBeInTheDocument();
   });
 });

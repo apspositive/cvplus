@@ -107,6 +107,13 @@ textarea {
   outline: none;
 }
 
+/* Single-line controls match the default button height (32px) so inputs and
+   buttons sit flush in the same row; textareas stay auto-height. */
+input,
+select {
+  height: 32px;
+}
+
 input:focus,
 select:focus,
 textarea:focus {
@@ -128,12 +135,14 @@ textarea:focus {
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  height: 32px;
+  padding: 0 12px;
   background: var(--bg-raised);
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--text);
-  padding: 6px 12px;
   transition: background 0.12s ease, border-color 0.12s ease;
   /* Button labels never wrap — like the short "Audit log" one; if a label
      is too long the button just grows (or the container clips it). */
@@ -203,13 +212,17 @@ textarea:focus {
   color: var(--muted);
 }
 
+/* Size variants share the same line-height; only height + padding change,
+   so buttons next to each other (e.g. .btn + .icon-btn in a toolbar) align. */
 .btn-sm {
-  padding: 4px 10px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 13px;
 }
 
 .btn-xs {
-  padding: 2px 8px;
+  height: 24px;
+  padding: 0 8px;
   font-size: 12px;
 }
 
@@ -222,11 +235,18 @@ textarea:focus {
   width: 100%;
 }
 
+/* Icon buttons: square control matching .btn-xs (24px) by default; rows and
+   toolbars can tighten them with a context override (see .row-actions). */
 .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
   background: none;
   border: none;
   border-radius: 6px;
-  padding: 4px 6px;
   color: var(--muted);
   font-size: 14px;
   line-height: 1;
@@ -235,6 +255,11 @@ textarea:focus {
 .icon-btn:hover {
   background: var(--bg-hover);
   color: var(--text);
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* ------------------------------------------------------------------ */
@@ -603,6 +628,10 @@ textarea:focus {
   font-size: 15px;
   line-height: 1;
   padding: 5px 8px;
+  /* Same height as the language toggle so the header controls align. */
+  height: 28px;
+  box-sizing: border-box;
+  cursor: pointer;
 }
 
 .theme-toggle:hover {
@@ -690,6 +719,20 @@ body.resizing iframe {
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
+  flex: none;
+}
+
+/* Compact spinners for inline busy states (loading a diff, updating sections). */
+.spinner-sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+.spinner-xs {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
 }
 
 @keyframes spin {
@@ -700,7 +743,7 @@ body.resizing iframe {
 
 .empty-hint {
   color: var(--muted);
-  padding: 8px 4px;
+  padding: 8px 0;
   margin: 0;
   font-size: 13px;
 }

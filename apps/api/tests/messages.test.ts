@@ -34,7 +34,7 @@ describe("messaging", () => {
   it("allows messaging a candidate once their CV is published", async () => {
     const p = (await candidateAgent.post("/api/projects").send({ name: "CV" }).expect(201)).body as ProjectMeta;
     await candidateAgent.put(`/api/projects/${p.id}/files/main.md`).send({ content: "# CV\n" }).expect(200);
-    await candidateAgent.post(`/api/projects/${p.id}/publish`).expect(200);
+    await candidateAgent.post(`/api/projects/${p.id}/publish`).send({ salary: { amount: 3000, currency: "USD", rate: "month" } }).expect(200);
 
     const started = await hrAgent.post("/api/messages").send({ recipientId: candidate.id, text: "Hi Cand, saw your CV!" }).expect(201);
     const conversationId = started.body.conversationId as string;

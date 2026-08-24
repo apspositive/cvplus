@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   commitChanges,
+  downloadFile,
   exportUrl,
+  filenameFromDisposition,
   getChanges,
   imageRawUrl,
   importFile,
@@ -16,6 +18,7 @@ import {
   uploadImage,
 } from "../api/client";
 import type { ChatChunk, ProjectMeta } from "@cvgood/shared";
+import { setCvTemplate } from "../cvTemplate";
 
 const meta: ProjectMeta = {
   id: "p1",
@@ -37,6 +40,9 @@ function jsonResponse(data: unknown, status = 200) {
   return {
     ok: status >= 200 && status < 300,
     status,
+    // The client reads the body as text and parses it, so the mock exposes
+    // both like a real Response.
+    text: async () => (data === undefined ? "" : JSON.stringify(data)),
     json: async () => data,
   };
 }
@@ -58,6 +64,46 @@ describe("api client", () => {
     });
     expect(url).toContain("print=true&paper=a5&orientation=landscape&pages=2");
     expect(url).toContain("format=pdf");
+  });
+
+  it("exportUrl carries the selected CV template", () => {
+    try {
+      setCvTemplate("deedy");
+      expect(exportUrl("p1", "pdf")).toContain("&template=deedy");
+    } finally {
+      setCvTemplate("");
+    }
+    expect(exportUrl("p1", "pdf")).not.toContain("template=");
+  });
+
+  it("downloadFile saves the response with the Content-Disposition filename", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => new Blob(["pdf"]),
+        headers: new Headers({ "content-disposition": 'attachment; filename="My CV.pdf"' }),
+      }),
+    );
+    // jsdom has no blob URLs — provide them for the download anchor.
+    (URL as { createObjectURL?: unknown }).createObjectURL = vi.fn(() => "blob:fake");
+    (URL as { revokeObjectURL?: unknown }).revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    await downloadFile("/api/projects/p1/export?format=pdf");
+
+    const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;
+    expect(anchor.download).toBe("My CV.pdf");
+    expect(anchor.getAttribute("href")).toBe("blob:fake");
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("filenameFromDisposition parses quoted and unquoted names", () => {
+    expect(filenameFromDisposition('attachment; filename="resume.zip"')).toBe("resume.zip");
+    expect(filenameFromDisposition("attachment; filename=resume.pdf")).toBe("resume.pdf");
+    expect(filenameFromDisposition("attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf")).toBe("r%C3%A9sum%C3%A9.pdf");
+    expect(filenameFromDisposition("attachment;")).toBeUndefined();
+    expect(filenameFromDisposition(null)).toBeUndefined();
   });
 
   it("listProjects returns an array of ProjectMeta", async () => {
@@ -94,6 +140,9 @@ describe("api client", () => {
       vi.fn().mockResolvedValue({
         ok: false,
         status: 500,
+        text: async () => {
+          throw new Error("not json");
+        },
         json: async () => {
           throw new Error("not json");
         },
@@ -101,6 +150,11 @@ describe("api client", () => {
     );
 
     await expect(getProject("p1")).rejects.toThrow("Request failed with status 500");
+  });
+
+  it("throws a friendly message when the network is down", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(listProjects()).rejects.toThrow("Network error — check your connection");
   });
 
   it("request JSON-encodes the body", async () => {
@@ -209,6 +263,19 @@ describe("api client", () => {
     expect(out).toContain('src="https://a.com/b.png"');
     expect(out).toContain('src="data:image/png;base64,AAA"');
     expect(out).toContain('src="/abs/x.png"');
+  });
+
+  it("rewriteImageSrcs swaps refs to missing project files for an inline placeholder (no 404)", () => {
+    const html = '<img src="assets/photo.png"><img src="assets/logo.png">';
+    const known = new Set(["assets/photo.png"]);
+    const out = rewriteImageSrcs(html, "p1", known);
+    // The existing file still points at the raw endpoint…
+    expect(out).toContain('src="/api/projects/p1/files/assets%2Fphoto.png/raw"');
+    // …while the stale reference becomes a data URI instead of a request.
+    const placeholder = out.match(/src="(data:image\/svg\+xml;utf8,[^"]+)"/)?.[1];
+    expect(placeholder).toBeDefined();
+    expect(out).not.toContain("assets/logo.png/raw");
+    expect(out).toContain(`src="${placeholder}"`);
   });
 
   it("isImagePath detects image files and imageRawUrl builds the raw URL", () => {

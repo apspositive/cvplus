@@ -19,7 +19,8 @@ APIs, Google Gemini, or local models such as Ollama).
 | [conversion-and-pdf.md](conversion-and-pdf.md) | Format conversion matrix, PDF engines and pure-Python fallbacks |
 | [ai-assistant.md](ai-assistant.md) | The AI assistant: internal (offline) mode, OpenAI-compatible and Gemini connections, prompt context, security |
 | [cloud-storage.md](cloud-storage.md) | The document catalogue, archiving, ZIP export, and cloud push/pull (local cloud or S3-compatible) |
-| [source-control.md](source-control.md) | **Git-style source control**: changes vs the last commit, auto/manual commit modes, commit = history add, push = publish |
+| [source-control.md](source-control.md) | **Git-style history**: changes vs the last commit, auto/manual commit modes, commit = history add, publish (with mandatory salary expectations → internal cost rating), document tags (auto/add/remove) + version tags |
+| [salary-and-cost-rating.md](salary-and-cost-rating.md) | **Salary expectations & cost rating**: the mandatory publish requirement, annualization, the internal 1..5 cost rating HRs see, privacy |
 | [security-and-collaboration.md](security-and-collaboration.md) | **Auth & privacy**: accounts/roles, sessions, the privacy model, versioning, publishing, the HR workspace (search/notes/shortlist/messaging) |
 | [oauth.md](oauth.md) | **Social sign-in**: Google / Microsoft / Apple setup guides, local runbook, mobile integration, adding new providers |
 | [testing.md](testing.md) | **Testing**: what each suite covers, how to run it, how to add tests, coverage gaps |
@@ -67,17 +68,24 @@ Full instructions: [getting-started.md](getting-started.md).
 - **Accounts & privacy** — email+password login, candidate/HR/admin roles,
   private-by-default projects, and **versioning with history + publish**
   (publishing a CV makes it searchable — that is the candidate's consent).
-- **Git-style history** — a **Source control** panel combined with the document
+- **Git-style history** — a **History** panel combined with the document
   tree (VS Code / Visual Studio style): **changes** vs the last commit with ±
   line counts, **commit** (auto on significant changes or manual with a
-  message), **push = publish** (the HR consent snapshot), recent commits
-  inline and a full compare/restore panel. Every version is chained per file
+  message), **publish** (the HR consent snapshot; salary expectations are
+  mandatory and become an internal cost rating; the snapshot freezes the
+  document **tags**), a **tags manager** (auto-tag from the document, add /
+  remove freely, version tags with checkout), recent commits inline and a
+  full compare/restore panel. Every
+  version is chained per file
   (`parentId`); a **global activity feed** (Activity tab on the catalogue)
   records every create/import/commit/edit/publish/delete across all documents
   and survives project deletion.
-- **HR workspace** — search & filter published CVs, view them, add private
-  notes, shortlist candidates, and message them in-app (emails are never
-  exposed). See [security-and-collaboration.md](security-and-collaboration.md).
+- **HR workspace** — search & filter published CVs (each card shows the
+  candidate's salary expectation + internal cost rating), view them, add
+  private notes, shortlist candidates, and message them in-app (emails are
+  never exposed). See
+  [security-and-collaboration.md](security-and-collaboration.md) and
+  [salary-and-cost-rating.md](salary-and-cost-rating.md).
 - **Web + mobile** — the API authenticates browsers with httpOnly cookies and
   native apps with bearer tokens; an Expo app in `apps/mobile` covers login,
   catalogue, editing/publish/history, HR search and messaging. Release
@@ -90,6 +98,11 @@ Full instructions: [getting-started.md](getting-started.md).
   editable** from the assistant panel. API keys are stored locally and never
   exposed back to the UI.
 - **Local-first** — everything runs on your machine; data lives in `./data`.
+- **Internationalized UI** — a lightweight string-as-key i18n layer
+  (`apps/web/src/i18n/`) with **11 languages** (English, Czech, German,
+  Spanish, French, Italian, Russian, Serbian, Turkish, Ukrainian, Chinese),
+  a header language switcher, and `{placeholder}` interpolation; missing
+  translations gracefully fall back to English.
 - **UI library** — `packages/ui` provides the shared single-UI components
   (Button, Badge, Chip, Logo) and their stylesheet (palettes + component
   classes), with a WCAG-contrast test guarding both themes. The app imports

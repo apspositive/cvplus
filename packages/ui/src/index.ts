@@ -7,4 +7,5 @@ export type { ChipProps } from "./components/Chip";
 export { default as Logo } from "./components/Logo";
 export { default as ResizeHandle } from "./components/ResizeHandle";
 export type { ResizeHandleProps } from "./components/ResizeHandle";
+export { EmailIcon, PhoneIcon, LinkedInIcon, GitHubIcon, GitLabIcon, GoogleIcon, AppleIcon } from "./components/BrandIcons";
 export { contrastRatio, wcagAA, hexLuminance, blend } from "./contrast";

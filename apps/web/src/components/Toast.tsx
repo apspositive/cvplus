@@ -1,4 +1,5 @@
 import { useStore } from "../store/useStore";
+import { t } from "../i18n";
 
 /** Renders the global toast stack (bottom-right). Auto-dismiss lives in the store. */
 export default function ToastContainer() {
@@ -15,7 +16,7 @@ export default function ToastContainer() {
           <button
             className="toast-close"
             onClick={() => removeToast(toast.id)}
-            aria-label="Dismiss notification"
+            aria-label={t("Dismiss notification")}
           >
             ✕
           </button>

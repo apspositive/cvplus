@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { HrCandidateItem } from "@cvgood/shared";
+import { formatSalary } from "@cvgood/shared";
 import { useStore } from "../store/useStore";
+import { t } from "../i18n";
 import Modal from "../components/Modal";
 import { searchCandidates, saveCandidate, unsaveCandidate } from "../api/client";
 import { CandidateViewModal, NotesPanel } from "../components/CandidateViewModal";
@@ -55,7 +57,7 @@ export default function HRSearchPage() {
       setItems(result.items);
       setTotal(result.total);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Search failed");
+      addToast("error", err instanceof Error ? err.message : t("Search failed"));
     } finally {
       setLoading(false);
     }
@@ -79,7 +81,7 @@ export default function HRSearchPage() {
       else await saveCandidate(item.projectId);
       await runSearch();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to update shortlist");
+      addToast("error", err instanceof Error ? err.message : t("Failed to update shortlist"));
     }
   };
 
@@ -89,7 +91,7 @@ export default function HRSearchPage() {
     if (conversationId) {
       setCompose(null);
       setComposeText("");
-      addToast("success", "Message sent");
+      addToast("success", t("Message sent"));
       navigate("/messages");
     }
   };
@@ -97,8 +99,8 @@ export default function HRSearchPage() {
   if (!canHr) {
     return (
       <div className="pane-empty">
-        <p>This area is for HR users.</p>
-        <p className="muted">Ask an admin to change your role if you should have access.</p>
+        <p>{t("This area is for HR users.")}</p>
+        <p className="muted">{t("Ask an admin to change your role if you should have access.")}</p>
       </div>
     );
   }
@@ -108,67 +110,67 @@ export default function HRSearchPage() {
   return (
     <div className="hr-page">
       <header className="page-header">
-        <h1 className="page-title">Candidate search</h1>
-        <p className="muted">Published CVs only — candidates publish their CVs explicitly.</p>
+        <h1 className="page-title">{t("Candidate search")}</h1>
+        <p className="muted">{t("Published CVs only — candidates publish their CVs explicitly.")}</p>
       </header>
 
       <form className="hr-filters" onSubmit={apply}>
         <input
           className="hr-search"
-          placeholder="Search name, skills, content…"
+          placeholder={t("Search name, skills, content…")}
           value={filters.q}
           onChange={(e) => setFilters({ ...filters, q: e.target.value })}
         />
         <select
           value={filters.format}
           onChange={(e) => setFilters({ ...filters, format: e.target.value })}
-          aria-label="Format"
+          aria-label={t("Format")}
         >
-          <option value="">Any format</option>
+          <option value="">{t("Any format")}</option>
           <option value="markdown">Markdown</option>
           <option value="latex">LaTeX</option>
           <option value="html">HTML</option>
         </select>
         <input
-          placeholder="Skills (comma)"
+          placeholder={t("Skills (comma)")}
           value={filters.skills}
           onChange={(e) => setFilters({ ...filters, skills: e.target.value })}
         />
         <input
-          placeholder="Location"
+          placeholder={t("Location")}
           value={filters.location}
           onChange={(e) => setFilters({ ...filters, location: e.target.value })}
         />
         <input
-          placeholder="Tags (comma)"
+          placeholder={t("Tags (comma)")}
           value={filters.tags}
           onChange={(e) => setFilters({ ...filters, tags: e.target.value })}
         />
-        <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value as Filters["sort"] })} aria-label="Sort">
-          <option value="recent">Recently published</option>
-          <option value="name">Name</option>
-          <option value="relevance">Relevance</option>
+        <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value as Filters["sort"] })} aria-label={t("Sort")}>
+          <option value="recent">{t("Recently published")}</option>
+          <option value="name">{t("Name")}</option>
+          <option value="relevance">{t("Relevance")}</option>
         </select>
         <button className="btn btn-primary" disabled={loading}>
-          {loading ? "Searching…" : "Search"}
+          {loading ? t("Searching…") : t("Search")}
         </button>
       </form>
 
       {total > 0 && (
         <p className="muted">
-          {total} candidate{total === 1 ? "" : "s"} · page {page} of {totalPages}
+          {t(total === 1 ? "{total} candidate" : "{total} candidates", { total })} · {t("page {page} of {totalPages}", { page, totalPages })}
         </p>
       )}
 
       <div className="hr-results">
         {!loading && items.length === 0 && (
-          <p className="empty-hint">No published candidates match your filters.</p>
+          <p className="empty-hint">{t("No published candidates match your filters.")}</p>
         )}
         {items.map((item) => (
           <div key={item.projectId} className="hr-card">
             <div className="hr-card-head">
               <span className="hr-card-name">{item.ownerName}</span>
-              {item.savedByMe && <span className="badge badge-saved">saved</span>}
+              {item.savedByMe && <span className="badge badge-saved">{t("saved")}</span>}
               <span className="muted">{new Date(item.publishedAt).toLocaleDateString()}</span>
             </div>
             {item.headline && <p className="hr-card-headline">{item.headline}</p>}
@@ -182,24 +184,44 @@ export default function HRSearchPage() {
                 {item.skills.length > 6 && <span className="chip chip-static">+{item.skills.length - 6}</span>}
               </div>
             )}
+            {item.tags.length > 0 && (
+              <div className="chips" title={t("Published document tags")}>
+                {item.tags.slice(0, 6).map((tag) => (
+                  <span key={tag} className="chip chip-static tag-chip">
+                    {tag}
+                  </span>
+                ))}
+                {item.tags.length > 6 && <span className="chip chip-static">+{item.tags.length - 6}</span>}
+              </div>
+            )}
             <div className="hr-card-meta">
               {item.location && <span className="badge">{item.location}</span>}
               <span className="badge badge-muted">{item.format}</span>
-              <span className="muted">{item.words} words</span>
-              {item.notesCount > 0 && <span className="badge badge-notes">{item.notesCount} note{item.notesCount === 1 ? "" : "s"}</span>}
+              {item.salary && (
+                <span className="badge" title={t("Salary expectation attached at publish time")}>
+                  {formatSalary(item.salary)}
+                </span>
+              )}
+              {item.costRating && (
+                <span className="badge badge-notes" title={t("Internal cost rating — 1 low … 5 high")}>
+                  {t("cost {level}/5", { level: item.costRating.level })}
+                </span>
+              )}
+              <span className="muted">{t("{words} words", { words: item.words })}</span>
+              {item.notesCount > 0 && <span className="badge badge-notes">{item.notesCount} {item.notesCount === 1 ? t("note") : t("notes")}</span>}
             </div>
             <div className="hr-card-actions">
               <button className="btn btn-sm" onClick={() => setViewing(item)}>
-                View CV
+                {t("View CV")}
               </button>
               <button className="btn btn-sm" onClick={() => setNotesFor(item)}>
-                Notes
+                {t("Notes")}
               </button>
               <button className="btn btn-sm" onClick={() => void toggleSave(item)}>
-                {item.savedByMe ? "Unsave" : "★ Save"}
+                {item.savedByMe ? t("Unsave") : t("★ Save")}
               </button>
               <button className="btn btn-sm btn-primary" onClick={() => setCompose(item)}>
-                Message
+                {t("Message")}
               </button>
             </div>
           </div>
@@ -209,13 +231,13 @@ export default function HRSearchPage() {
       {totalPages > 1 && (
         <div className="pager">
           <button className="btn btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            ← Prev
+            {t("← Prev")}
           </button>
           <span className="muted">
-            Page {page} / {totalPages}
+            {t("Page {page} / {totalPages}", { page, totalPages })}
           </span>
           <button className="btn btn-sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next →
+            {t("Next →")}
           </button>
         </div>
       )}
@@ -237,22 +259,22 @@ export default function HRSearchPage() {
       {notesFor && <NotesPanel projectId={notesFor.projectId} onClose={() => setNotesFor(null)} />}
 
       {compose && (
-        <Modal title={`Message ${compose.ownerName}`} onClose={() => setCompose(null)}>
+        <Modal title={t("Message {name}", { name: compose.ownerName })} onClose={() => setCompose(null)}>
           <div className="compose-body">
-            <p className="muted">Messages stay inside CVgood — no email addresses are shared.</p>
+            <p className="muted">{t("Messages stay inside CVgood — no email addresses are shared.")}</p>
             <textarea
               rows={4}
               value={composeText}
               onChange={(e) => setComposeText(e.target.value)}
-              placeholder="Write your message…"
+              placeholder={t("Write your message…")}
               autoFocus
             />
             <div className="modal-actions">
               <button className="btn" onClick={() => setCompose(null)}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button className="btn btn-primary" disabled={!composeText.trim()} onClick={() => void sendCompose()}>
-                Send
+                {t("Send")}
               </button>
             </div>
           </div>

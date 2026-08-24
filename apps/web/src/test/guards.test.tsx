@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import PublishBar from "../components/PublishBar";
@@ -108,19 +108,20 @@ describe("PublishBar", () => {
   beforeEach(() => {
     useStore.setState({ user: ownerUser, publishStatus: null, confirm: null, toasts: [], conversations: [], thread: null });
     vi.clearAllMocks();
-    vi.mocked(client.getPublishStatus).mockResolvedValue({ published: false, publishedAt: null, versionId: null });
+    vi.mocked(client.getPublishStatus).mockResolvedValue({ published: false, publishedAt: null, versionId: null, salary: null, costRating: null, tags: [] });
   });
 
-  it("shows a Push button (publish) for the private state", async () => {
+  it("shows a Publish button for the private state", async () => {
     render(<PublishBar project={project} user={ownerUser} />);
-    expect(await screen.findByRole("button", { name: "Push" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeInTheDocument();
     expect(screen.getByText("Private")).toBeInTheDocument();
   });
 
-  it("publishes after a confirmation dialog", async () => {
+  it("publishes after salary expectations + confirmation", async () => {
+    const salary = { amount: 5000, currency: "USD", rate: "month" as const };
     vi.mocked(client.publish).mockResolvedValue({
-      status: { published: true, publishedAt: "2026-01-03T00:00:00.000Z", versionId: "v2" },
-      snapshot: { versionId: "v2", publishedAt: "2026-01-03T00:00:00.000Z" },
+      status: { published: true, publishedAt: "2026-01-03T00:00:00.000Z", versionId: "v2", salary, costRating: { level: 3, annualized: 60000, annualizedUsd: 60000 }, tags: ["backend"] },
+      snapshot: { versionId: "v2", publishedAt: "2026-01-03T00:00:00.000Z", salary, costRating: { level: 3, annualized: 60000, annualizedUsd: 60000 }, tags: ["backend"] },
     });
     render(
       <>
@@ -128,10 +129,15 @@ describe("PublishBar", () => {
         <ConfirmDialog />
       </>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Push" }));
-    expect(screen.getByText(/Push \(publish\) makes your CV searchable/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    // Mandatory salary expectations are collected before consent.
+    expect(await screen.findByText("Salary expectations")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Salary amount"), "5000");
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
+    expect(screen.getByText(/makes your CV searchable by HRs/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(client.publish).toHaveBeenCalledWith("p1"));
+    await waitFor(() => expect(client.publish).toHaveBeenCalledWith("p1", salary));
   });
 
   it("is hidden for non-owners", () => {

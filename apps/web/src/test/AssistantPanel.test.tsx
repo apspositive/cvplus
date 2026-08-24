@@ -16,10 +16,14 @@ vi.mock("../api/client", () => ({
   saveFile: vi.fn(),
   createProject: vi.fn(),
   listProjects: vi.fn(),
+  getProject: vi.fn(),
   getStructure: vi.fn(),
   getChanges: vi.fn(),
   commitChanges: vi.fn(),
+  uploadImage: vi.fn(),
+  importFile: vi.fn(),
   formatOfPath: vi.fn(() => "markdown"),
+  formatOfImportTarget: vi.fn(() => "markdown"),
   DEFAULT_PRINT: { enabled: false, paperSize: "a4", orientation: "portrait", pages: 1 },
 }));
 
@@ -199,5 +203,95 @@ describe("AssistantPanel tools", () => {
 
     expect(client.createProject).toHaveBeenCalledWith({ name: "Translated CV", format: "markdown" });
     expect(client.saveFile).toHaveBeenCalledWith("p9", "main.md", "# Translated\n\nNew content.");
+  });
+
+  it("drops an image onto the chat: uploads to assets/ and appends the markdown reference to the draft", async () => {
+    const user = userEvent.setup();
+    const projectMeta: ProjectMeta = {
+      id: "p1",
+      name: "Resume",
+      description: "",
+      mainFile: "main.md",
+      format: "markdown",
+      archived: false,
+      ownerId: "u1",
+      tags: [],
+      published: false,
+      publishedAt: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      stats: null,
+    };
+    useStore.setState({
+      current: {
+        meta: projectMeta,
+        files: [{ path: "main.md", name: "main.md", size: 20, updatedAt: "2026-01-01T00:00:00.000Z" }],
+        structure: { format: "markdown", nodes: [], stats: { words: 0, chars: 0, lines: 0, sections: 0 }, warnings: [] },
+      },
+      currentFile: { path: "main.md", name: "main.md", size: 20, updatedAt: "2026-01-01T00:00:00.000Z" },
+      toasts: [],
+    });
+    vi.mocked(client.uploadImage).mockResolvedValue({
+      file: { path: "assets/photo.png", name: "photo.png", size: 42, updatedAt: "2026-01-01T00:00:00.000Z" },
+    });
+
+    render(
+      <MemoryRouter>
+        <AssistantPanel />
+      </MemoryRouter>,
+    );
+    await user.type(draftBox(), "Look at this");
+    const photo = new File(["x"], "photo.png");
+    fireEvent.drop(screen.getByRole("complementary"), { dataTransfer: { files: [photo] } });
+
+    await waitFor(() => {
+      expect(client.uploadImage).toHaveBeenCalledWith("p1", photo);
+      expect(draftBox().value).toContain("![photo](assets/photo.png)");
+      expect(draftBox().value).toContain("Look at this");
+    });
+  });
+
+  it("drops a document onto the chat: imports it and adds a reference to the draft", async () => {
+    const user = userEvent.setup();
+    const projectMeta: ProjectMeta = {
+      id: "p1",
+      name: "Resume",
+      description: "",
+      mainFile: "main.md",
+      format: "markdown",
+      archived: false,
+      ownerId: "u1",
+      tags: [],
+      published: false,
+      publishedAt: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      stats: null,
+    };
+    const main = { path: "main.md", name: "main.md", size: 20, updatedAt: "2026-01-01T00:00:00.000Z" };
+    const imported = { path: "cv.md", name: "cv.md", size: 30, updatedAt: "2026-01-01T00:00:00.000Z" };
+    const structure = { format: "markdown" as const, nodes: [], stats: { words: 0, chars: 0, lines: 0, sections: 0 }, warnings: [] };
+    useStore.setState({
+      current: { meta: projectMeta, files: [main], structure },
+      currentFile: main,
+      toasts: [],
+    });
+    vi.mocked(client.importFile).mockResolvedValue({ meta: projectMeta, files: [main, imported], structure });
+    vi.mocked(client.getProject).mockResolvedValue({ meta: projectMeta, files: [main, imported], structure });
+
+    render(
+      <MemoryRouter>
+        <AssistantPanel />
+      </MemoryRouter>,
+    );
+    await user.type(draftBox(), "Summarize this");
+    const pdf = new File(["x"], "cv.pdf");
+    fireEvent.drop(screen.getByRole("complementary"), { dataTransfer: { files: [pdf] } });
+
+    await waitFor(() => {
+      expect(client.importFile).toHaveBeenCalledWith("p1", [pdf], "markdown");
+      expect(draftBox().value).toContain("[cv.md](cv.md)");
+      expect(draftBox().value).toContain("Summarize this");
+    });
   });
 });

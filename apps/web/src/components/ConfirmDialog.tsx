@@ -1,4 +1,5 @@
 import Modal from "./Modal";
+import { t } from "../i18n";
 import { useStore } from "../store/useStore";
 
 /** Confirmation dialog built on Modal — red-tinted confirm button. */
@@ -14,14 +15,14 @@ export default function ConfirmDialog() {
   };
 
   return (
-    <Modal title="Confirm" onClose={cancelConfirm}>
+    <Modal title={t("Confirm")} onClose={cancelConfirm}>
       <p className="confirm-message">{confirm.message}</p>
       <div className="modal-actions">
         <button className="btn" onClick={cancelConfirm}>
-          Cancel
+          {t("Cancel")}
         </button>
         <button className="btn btn-danger" onClick={handleConfirm}>
-          Confirm
+          {t("Confirm")}
         </button>
       </div>
     </Modal>

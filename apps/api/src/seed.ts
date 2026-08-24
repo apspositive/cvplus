@@ -76,7 +76,7 @@ Available through CVgood messaging.
     message: "Initial CV",
     authorId: candidate.id,
   });
-  publishProject(project.id, candidate.id);
+  publishProject(project.id, candidate.id, { amount: 48000, currency: "EUR", rate: "year" });
 
   console.log("[api] Seeded demo accounts:");
   console.log("[api]   admin     admin@cvgood.dev / admin123");

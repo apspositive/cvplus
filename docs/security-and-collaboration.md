@@ -61,9 +61,13 @@ SEED_DEMO=true                                 # demo accounts + sample CV
   the owner explicitly publishes it. Publishing freezes the current main file
   into a **snapshot** — HRs see only that snapshot, never live files, other
   files, history, notes, or version diffs. Unpublishing removes the snapshot
-  immediately (consent withdrawal).
+  immediately (consent withdrawal). Publishing **requires salary
+  expectations** (amount, currency, rate), which are stored in the snapshot
+  and shown to HRs as the derived internal cost rating — see
+  [salary-and-cost-rating.md](salary-and-cost-rating.md).
 - **No PII in search results.** HR search returns curated profile fields
-  (name, headline, skills, location, tags) and the published content — never
+  (name, headline, skills, location, tags), the published content and the
+  salary expectation the candidate chose to attach — never
   email addresses or account metadata.
 - **Contact stays in-app.** HRs message candidates through the built-in
   messenger; emails are never exchanged or exposed. An HR can only start a
@@ -78,7 +82,7 @@ SEED_DEMO=true                                 # demo accounts + sample CV
 ## Versioning & source control
 
 - **Git-style source control** — the working tree is compared to the last
-  commit (HEAD); uncommitted changes are listed in the Source control panel
+  commit (HEAD); uncommitted changes are listed in the History panel
   (added/modified files with ± line counts). **Commit = history add**: an
   explicit commit (or an auto-commit in `auto` mode) appends an **immutable
   version** to the project's `history.jsonl`.
@@ -86,10 +90,11 @@ SEED_DEMO=true                                 # demo accounts + sample CV
   committed automatically (no-op saves are skipped). `manual`: nothing is
   committed until the user commits from the panel. Restores and publishes
   always append a version — they are explicit checkpoints.
-- **Push = publish** — publishing freezes the current main file into a
-  searchable **snapshot** for HRs (the consent action); unpublishing removes
-  it immediately. HRs only ever see the snapshot, never the working tree,
-  uncommitted changes, other files, history, notes or diffs.
+- **Publish (formerly "push")** — publishing freezes the current main file
+  into a searchable **snapshot** for HRs (the consent action) and requires
+  salary expectations; unpublishing removes it immediately. HRs only ever see
+  the snapshot, never the working tree, uncommitted changes, other files,
+  history, notes or diffs.
 - The UI shows the full history; each version can be **viewed** or
   **restored**. Restoring never rewrites history — it appends a new version
   pointing at the old content.
@@ -103,7 +108,10 @@ SEED_DEMO=true                                 # demo accounts + sample CV
 
 - **Search & filter** — `GET /api/hr/candidates` supports full-text `q`,
   `format`, `skills`, `location`, `tags`, `sort` (recent/name/relevance) and
-  pagination. Only published CVs are indexed.
+  pagination. Only published CVs are indexed. Each result carries the
+  candidate's `salary`, the derived `costRating` (1 = low … 5 = high) and the
+  **document tags frozen in the published snapshot** (the `tags` filter
+  matches those).
 - **View CV** — `GET /api/hr/candidates/:projectId` returns the published
   snapshot content + profile; the UI renders it as HTML.
 - **Notes** — per-HR private notes on any published CV.

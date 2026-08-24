@@ -45,16 +45,29 @@ flowchart TD
   chains to its same-file predecessor via `parentId` — git-style; restore
   appends). **Source control**: working-tree changes vs HEAD (`changes`),
   explicit commits (`commit`) and an auto/manual commit mode — see
-  [source-control.md](source-control.md). Publish = push: freeze a searchable
-  snapshot. Audit log + a **global activity feed** (`data/activity.jsonl`)
+  [source-control.md](source-control.md). Publish freezes a searchable
+  snapshot and requires salary expectations (annualized into an internal
+  cost rating). Audit log + a **global activity feed** (`data/activity.jsonl`)
   record every create/import/save/commit/archive/publish/delete across all
   projects and survive project deletion (the per-project audit log does not).
 - **HR workspace**: published-CV search/filter, per-HR private notes,
-  shortlists, and in-app messaging.
+  shortlists, and in-app messaging. The published index is scanned from disk
+  once and **cached in memory** until publish/unpublish/delete invalidates it.
 - **AI assistant**: settings storage (keys never returned), SSE chat endpoint,
   provider clients (internal, OpenAI-compatible, Gemini).
 - **Cloud**: `CloudStorage` interface with a zero-config local implementation
   and an S3-compatible one (`@aws-sdk/client-s3`).
+
+### Logging & error handling (Node API)
+
+- `src/utils/logger.ts` — a minimal leveled logger (`[api] <ts> <LEVEL>`); in
+  test mode only warn/error are printed. Used by the request-logging
+  middleware (method, path, status, duration), the error middleware and the
+  process-level `unhandledRejection` / `uncaughtException` handlers.
+- `src/utils/errors.ts` — `HttpError` for expected failures, `asyncHandler`
+  for async routes, and the error middleware: 4xx are logged as warnings and
+  returned as-is, **anything else is a generic 500** (internal details are
+  logged, never sent to the client).
 
 ### 3. Converter — `services/converter` (FastAPI + Python)
 

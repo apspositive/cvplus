@@ -92,10 +92,13 @@ def convert_to(req: schemas.ConversionRequest):
     print_ = None
     if isinstance(req.options, dict) and isinstance(req.options.get("print"), dict):
         print_ = req.options["print"]
+    # `options.template` selects a popular CV layout (see fallback.TEMPLATE_CSS);
+    # "" / unknown = the app's own layout.
+    template = str((req.options or {}).get("template") or "") if isinstance(req.options, dict) else ""
 
     if to == "pdf":
         try:
-            pdf_bytes, pdf_warnings = generate_pdf(content, frm, theme=theme, print_=print_)
+            pdf_bytes, pdf_warnings = generate_pdf(content, frm, theme=theme, print_=print_, template=template)
         except Exception as exc:
             raise HTTPException(
                 status_code=422, detail="PDF conversion failed: %s" % exc
@@ -120,7 +123,7 @@ def convert_to(req: schemas.ConversionRequest):
     # stylesheet; LaTeX: compilable preamble with a clean page layout).
     if req.options and req.options.get("standalone"):
         if to == "html":
-            text = fallback.wrap_document_html(text, theme=theme, print_=print_)
+            text = fallback.wrap_document_html(text, theme=theme, print_=print_, template=template)
         elif to == "latex":
             text = fallback.wrap_document_latex(text, theme=theme, print_=print_)
 

@@ -158,6 +158,8 @@ def _md_inline(text: str) -> str:
 
     Constructs are tokenized first, the remaining raw text is escaped, and
     the tokens are substituted back so generated commands are never escaped.
+    Images may carry pandoc-style sizing: `![alt](src){width=300}` →
+    `\includegraphics[width=300px]{src}`.
     """
     tokens = {}
     counter = [0]
@@ -171,14 +173,45 @@ def _md_inline(text: str) -> str:
 
         return _f
 
+    def _image_latex(m):
+        src = m.group(2)
+        opts = ""
+        center = False
+        if m.group(3):
+            parts = []
+            for part in re.split(r"[,\s]+", m.group(3)):
+                if "=" not in part:
+                    continue
+                key, _, value = part.partition("=")
+                key = key.strip().lower()
+                value = value.strip().strip('"').strip("'")
+                if key == "w":
+                    key = "width"
+                elif key == "h":
+                    key = "height"
+                if key == "align":
+                    center = value == "center"
+                    continue
+                if key not in ("width", "height"):
+                    continue
+                if value.isdigit():
+                    value += "px"
+                parts.append("%s=%s" % (key, value))
+            if parts:
+                opts = "[%s]" % ",".join(parts)
+        cmd = "\\includegraphics%s{%s}" % (opts, escape_latex(src))
+        if center:
+            return "\\begin{center}%s\\end{center}" % cmd
+        return cmd
+
     text = re.sub(
         r"`([^`]+)`",
         _tok(lambda m: "\\texttt{" + escape_latex(m.group(1)) + "}"),
         text,
     )
     text = re.sub(
-        r"!\[([^\]]*)\]\(([^)\s]+)[^)]*\)",
-        _tok(lambda m: "\\includegraphics{" + escape_latex(m.group(2)) + "}"),
+        r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)(?:\s*\{([^}]+)\})?",
+        _tok(_image_latex),
         text,
     )
     text = re.sub(
@@ -490,12 +523,227 @@ def latex_to_html(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+# Pandoc-style image formatting: `![alt](src){width=300}` / `{width=30%}` /
+# `{width=300,align=center}` — expanded into an <img> tag so documents can
+# size and align local images with plain markdown (a common AskUbuntu/SO
+# recipe). width/height (and their w/h shorthands) plus align are recognized;
+# anything else is ignored.
+_IMAGE_ATTRS_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)\s*\{([^}]+)\}")
+_IMAGE_SIZING_KEYS = {"width", "height", "w", "h"}
+
+# align=center / right / left → inline style on the <img> (block + auto margins).
+_IMG_ALIGN_STYLES = {
+    "center": "display:block;margin-left:auto;margin-right:auto",
+    "right": "display:block;margin-left:auto;margin-right:0",
+    "left": "display:block;margin-right:auto",
+}
+
+
+def _img_attr_pairs(raw: str):
+    for part in re.split(r"[,\s]+", raw):
+        if "=" not in part:
+            continue
+        key, _, value = part.partition("=")
+        key = key.strip().lower()
+        value = value.strip().strip('"').strip("'")
+        if key == "align":
+            if value in _IMG_ALIGN_STYLES:
+                yield "style", _IMG_ALIGN_STYLES[value]
+            continue
+        if key not in _IMAGE_SIZING_KEYS:
+            continue
+        if key == "w":
+            key = "width"
+        elif key == "h":
+            key = "height"
+        # Bare numbers get a px unit (width=300 → width="300px"); % passes through.
+        if value.isdigit():
+            value += "px"
+        yield key, value
+
+
+def _expand_image_attrs(text: str) -> str:
+    """Turn `![alt](src){attrs}` into an <img> tag carrying the sizing attrs."""
+
+    def _f(m):
+        pairs = list(_img_attr_pairs(m.group(3)))
+        if not pairs:
+            return m.group(0)
+        attrs = " ".join('%s="%s"' % (k, v.replace('"', "&quot;")) for k, v in pairs)
+        alt = html.escape(m.group(1), quote=True)
+        src = html.escape(m.group(2), quote=True)
+        return '<img alt="%s" src="%s" %s />' % (alt, src, attrs)
+
+    return _IMAGE_ATTRS_RE.sub(_f, text)
+
+
+# ---------------------------------------------------------------------------
+# Auto-linking: phones, emails, web links, git/social profiles and postal
+# addresses become active links (with a small icon) in the rendered document.
+# Applied to markdown text only — existing <a> links and code blocks are left
+# untouched.
+# ---------------------------------------------------------------------------
+
+# Social / git hosts get brand-ish icons; everything else falls back to a
+# generic globe. Order matters: specific hosts before the generic web URL,
+# and URLs before phones so numbers inside links are never phonified.
+_SOCIAL_HOSTS = {
+    "github.com": "\U0001F419",  # octopus
+    "gitlab.com": "\U0001F98A",  # fox
+    "linkedin.com": "\U0001F4BC",  # briefcase
+    "twitter.com": "\U0001F426",  # bird
+    "x.com": "\U0001F426",
+    "facebook.com": "\U0001F464",  # bust
+    "instagram.com": "\U0001F4F7",  # camera
+    "t.me": "\U00002708\uFE0F",  # paper plane
+    "telegram.me": "\U00002708\uFE0F",
+    "youtube.com": "\u25B6\uFE0F",  # play
+    "medium.com": "\u270D\uFE0F",  # writing hand
+    "reddit.com": "\U0001F47D",  # alien
+    "stackoverflow.com": "\U0001F4AC",  # speech balloon
+    "whatsapp.com": "\U0001F4AC",
+}
+
+# The master pattern: each alternative is a named group; the first one that
+# matches at a position wins (so `github.com/…` gets the git icon, not the
+# generic web icon, and a URL is consumed whole before phone/domain checks).
+_AUTOLINK_RE = re.compile(
+    r"(?P<githost>(?:https?://)?(?:www\.)?(?:github|gitlab)\.com/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.\-/]*)?)"
+    r"|(?P<social>(?:https?://)?(?:www\.)?(?:linkedin|twitter|x|facebook|instagram|t|youtube|medium|reddit|stackoverflow|telegram|whatsapp)\.(?:com|me|org|io|net)/[^\s<>\"']+)"
+    r"|(?P<gitssh>git@[a-z0-9.-]+:[^\s<>\"']+\.git\b)"
+    r"|(?P<url>(?:https?://|www\.)[^\s<>\"']+)"
+    r"|(?P<email>[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})"
+    r"|(?P<phone>(?<!\d)\+?[\d\s().+-]{6,21}\d(?!\d))"
+    r"|(?P<domain>(?<![\w@])(?:[a-z0-9-]+\.)+(?:com|org|net|dev|io|me|ru|co|uk|de|fr|it|es|app|ai|edu|gov|ly|xyz|info)\b(?:/[^\s<>\"']*)?)"
+    r"|(?P<address>(?<![\w@])\d{1,6}(?:(?:st|nd|rd|th)|[A-Za-z])?\s+(?:[A-Za-z][A-Za-z0-9 .'-]*\s+)?"
+    r"(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|court|ct|place|pl|square|sq|way|highway|hwy|parkway|pkwy)\b[^.;|\n\u00b7]{0,60})",
+    re.IGNORECASE,
+)
+
+_TRAILING_PUNCT_RE = re.compile(r"[.,;:!?()\[\]'\"\u2019\u201D]+$")
+# Looks like a date (not a phone): MM/DD/YYYY, YYYY-MM-DD, …
+_DATE_RE = re.compile(r"^\d{1,4}[-/.\s]\d{1,2}[-/.\s]\d{2,4}$")
+
+
+def _clean_match(match: str):
+    """Split off trailing punctuation so links don't swallow sentence ends."""
+    m = _TRAILING_PUNCT_RE.search(match)
+    if not m:
+        return match, ""
+    return match[: m.start()], m.group(0)
+
+
+def _autolink_replacement(m: re.Match) -> str:
+    text, trail = _clean_match(m.group(0))
+    if not text:
+        return m.group(0)
+
+    def _link(href: str, kind: str, icon: str, label: str) -> str:
+        return (
+            '<a href="%s" class="autolink autolink-%s">%s %s</a>%s'
+            % (html.escape(href, quote=True), kind, icon, html.escape(label), trail)
+        )
+
+    def _display(url: str) -> str:
+        return re.sub(r"^(https?://|www\.)", "", url).rstrip("/") or url
+
+    if m.group("githost"):
+        host = "github.com" if "github" in text else "gitlab.com"
+        icon = _SOCIAL_HOSTS[host]
+        href = text if "://" in text else "https://" + text
+        return _link(href, "git", icon, _display(text))
+    if m.group("social"):
+        lowered = text.lower()
+        host = next((h for h in _SOCIAL_HOSTS if lowered.startswith(("https://" + h, "http://" + h, "www." + h, h)) and "/" in lowered[len(h) :]), None) or ""
+        icon = _SOCIAL_HOSTS.get(host, "\U0001F310")
+        href = text if "://" in text else "https://" + text
+        return _link(href, "social", icon, _display(text))
+    if m.group("gitssh"):
+        # git@host:user/repo.git → https://host/user/repo
+        host, _, path = text[len("git@") :].partition(":")
+        href = "https://%s/%s" % (host, path.rstrip(".git"))
+        return _link(href, "git", "\U0001F33F", text)  # herb = generic git
+    if m.group("url"):
+        href = text if text.startswith(("http://", "https://")) else "https://" + text
+        return _link(href, "url", "\U0001F310", _display(text))
+    if m.group("email"):
+        return _link("mailto:" + text, "email", "\u2709\uFE0F", text)
+    if m.group("phone"):
+        digits = re.sub(r"[^\d+]", "", text)
+        if 7 <= len(digits) <= 15 and not _DATE_RE.match(text.strip()):
+            return _link("tel:" + digits, "phone", "\U0001F4DE", text.strip())
+        return m.group(0)  # looks like a date/id — leave as plain text
+    if m.group("domain"):
+        return _link("https://" + text, "url", "\U0001F310", _display(text))
+    if m.group("address"):
+        from urllib.parse import quote
+
+        href = "https://www.google.com/maps/search/?api=1&query=" + quote(text.strip())
+        return _link(href, "address", "\U0001F4CD", text.strip())
+    return m.group(0)
+
+
+def _autolink_text(text: str) -> str:
+    """Replace entities in `text` (decoded) with links; the plain segments
+    between links are HTML-escaped so the output stays well-formed (a raw `&`
+    from the decoded input must not read as an entity)."""
+    parts: List[str] = []
+    last = 0
+    for m in _AUTOLINK_RE.finditer(text):
+        parts.append(html.escape(text[last : m.start()]))
+        parts.append(_autolink_replacement(m))
+        last = m.end()
+    parts.append(html.escape(text[last:]))
+    return "".join(parts)
+
+
+class _AutolinkHTML(HTMLParser):
+    """Re-emit the HTML with auto-links applied to text nodes outside existing
+    links and code blocks (so `[text](url)` links and fenced code stay as-is)."""
+
+    _SKIP_TAGS = {"a", "pre", "code", "script", "style", "kbd", "samp", "textarea"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out: List[str] = []
+        self.nolink = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._SKIP_TAGS:
+            self.nolink += 1
+        self.out.append(self.get_starttag_text() or "")
+
+    def handle_startendtag(self, tag, attrs):
+        self.out.append(self.get_starttag_text() or "")
+
+    def handle_endtag(self, tag):
+        if tag in self._SKIP_TAGS and self.nolink:
+            self.nolink -= 1
+        self.out.append("</%s>" % tag)
+
+    def handle_data(self, data):
+        if self.nolink:
+            self.out.append(html.escape(data))
+        else:
+            self.out.append(_autolink_text(data))
+
+
+def autolink_html(html: str) -> str:
+    """Turn bare phones / emails / URLs / social & git profiles / addresses in
+    the rendered HTML into active links with icons."""
+    parser = _AutolinkHTML()
+    parser.feed(html or "")
+    parser.close()
+    return "".join(parser.out)
+
 
 def markdown_to_html(text: str) -> str:
-    """Markdown -> HTML using the python-markdown library."""
-    return markdown_lib.markdown(
-        text or "", extensions=["fenced_code", "tables", "sane_lists"]
+    """Markdown -> HTML using the python-markdown library, then auto-link
+    phones, emails, URLs, social/git profiles and addresses."""
+    html_out = markdown_lib.markdown(
+        _expand_image_attrs(text or ""), extensions=["fenced_code", "tables", "sane_lists"]
     )
+    return autolink_html(html_out)
 
 
 # ---------------------------------------------------------------------------
@@ -611,13 +859,146 @@ _LATEX_PAPERS = {"a4": "a4paper", "a5": "a5paper", "letter": "letterpaper", "leg
 _LATEX_FONT_SIZES = {1: 9, 2: 10, 3: 11}
 
 
-def document_css(theme: str = "dark", print_: dict | None = None) -> str:
+# Popular CV template styles (Overleaf-style gallery). Each entry is a small
+# stylesheet appended *after* the base document CSS, so the template wins ties
+# by source order. Templates restyle the converted document's layout and
+# typography (name, section headings, columns, spacing); the preview skin still
+# controls the color scheme, so templates stay readable in every skin. Colors
+# intentionally use `currentColor` / no explicit color where possible.
+TEMPLATE_CSS = {
+    # Jake's Resume: clean single column, centered name, uppercase sections.
+    "classic": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:820px;padding:32px 24px 64px}"
+        "h1{font-size:2.1rem;text-align:center;border:none;margin:0 0 6px}"
+        "h2{font-size:.9rem;text-transform:uppercase;letter-spacing:.09em;border:none;"
+        "border-bottom:2px solid;padding-bottom:5px;margin:30px 0 14px}"
+        "h3{font-size:1.05rem;margin:20px 0 4px}"
+        "p,li{font-size:.94rem;line-height:1.55}"
+        "a{text-decoration:none;font-weight:600}"
+    ),
+    # Deedy: compact two-column, all-caps centered name.
+    "deedy": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:960px;padding:16px 24px 40px;column-count:2;column-gap:32px}"
+        "h1{column-span:all;font-size:2.4rem;text-transform:uppercase;letter-spacing:.14em;"
+        "text-align:center;border:none;margin:0 0 10px}"
+        "h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.16em;border:none;"
+        "border-bottom:1px solid;padding-bottom:4px;margin:16px 0 8px;break-after:avoid}"
+        "h3{font-size:.95rem;margin:12px 0 2px;break-after:avoid}"
+        "h4{font-size:.88rem;margin:10px 0 2px;break-after:avoid}"
+        "p,li{font-size:.88rem;line-height:1.4}"
+        "li{margin:.12em 0}"
+        "a{text-decoration:none}"
+    ),
+    # AltaCV: elegant, accent-filled section headings with a trailing rule.
+    "altacv": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:840px;padding:28px 24px 56px}"
+        "h1{font-size:2rem;text-align:center;border:none;margin:0 0 2px}"
+        "h2{font-size:1rem;text-transform:uppercase;letter-spacing:.1em;border:none;"
+        "margin:26px 0 10px;display:flex;align-items:center;gap:10px}"
+        "h2::after{content:\"\";flex:1;height:1px;background:currentColor;opacity:.35}"
+        "h3{font-size:1.05rem;margin:16px 0 2px}"
+        "p,li{font-size:.94rem;line-height:1.6}"
+    ),
+    # Fancy CV: centered name with a fading rule, accent-bordered sections.
+    "fancy": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:840px;padding:30px 24px 56px}"
+        "h1{text-align:center;font-size:2.2rem;border:none;margin:0 0 8px;padding-bottom:12px;"
+        "background:linear-gradient(90deg,transparent,currentColor 50%,transparent);"
+        "background-size:100% 2px;background-repeat:no-repeat;background-position:bottom}"
+        "h2{font-size:1.1rem;letter-spacing:.06em;text-transform:uppercase;border:none;"
+        "margin:28px 0 12px;padding-left:10px;border-left:4px solid;font-weight:700}"
+        "h3{font-size:1.05rem;margin:18px 0 4px}"
+        "p,li{font-size:.95rem;line-height:1.6}"
+    ),
+    # Academic: serif, subdued — publications-friendly.
+    "academic": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:800px;padding:36px 28px 64px}"
+        "body{font-family:Georgia,\"Times New Roman\",serif}"
+        "h1{font-size:2rem;text-align:center;border:none;margin:0 0 4px;font-weight:600}"
+        "h2{font-size:1.05rem;border:none;margin:26px 0 8px;text-transform:uppercase;"
+        "letter-spacing:.05em;font-weight:600}"
+        "h3{font-size:1rem;margin:16px 0 2px}"
+        "p,li{font-size:.96rem;line-height:1.6}"
+        "a{text-decoration:none}"
+    ),
+    # Two-column: simple balanced column flow.
+    "twocolumn": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:940px;padding:20px 24px 48px;column-count:2;column-gap:36px}"
+        "h1{column-span:all;text-align:center;font-size:2rem;border:none;margin:0 0 8px}"
+        "h2{font-size:1rem;text-transform:uppercase;letter-spacing:.08em;border:none;"
+        "border-bottom:1px solid;padding-bottom:4px;margin:18px 0 8px;break-after:avoid}"
+        "h3{font-size:1rem;margin:14px 0 2px;break-after:avoid}"
+        "p,li{font-size:.9rem;line-height:1.45}"
+    ),
+    # Engineering: dense, compact, small-caps sections.
+    "engineering": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:900px;padding:14px 22px 36px;column-count:2;column-gap:28px}"
+        "h1{column-span:all;font-size:1.8rem;text-align:center;border:none;margin:0 0 2px}"
+        "h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.1em;border:none;"
+        "border-bottom:2px solid;padding-bottom:3px;margin:12px 0 6px;break-after:avoid}"
+        "h3{font-size:.95rem;margin:10px 0 1px;break-after:avoid}"
+        "p,li{font-size:.85rem;line-height:1.38}"
+        "li{margin:.1em 0}"
+        "a{text-decoration:none}"
+    ),
+    # Minimal: airy, thin rules, huge light name.
+    "minimal": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:760px;padding:48px 28px 80px}"
+        "h1{font-size:2.6rem;font-weight:300;letter-spacing:.04em;text-align:center;"
+        "border:none;margin:0 0 4px}"
+        "h2{font-size:.95rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;"
+        "border:none;margin:36px 0 12px;padding-top:14px;border-top:1px solid}"
+        "h3{font-size:1.05rem;font-weight:500;margin:18px 0 2px}"
+        "p,li{font-size:.96rem;line-height:1.65}"
+        "a{text-decoration:none}"
+    ),
+    # Serif elegant: classic formal serif.
+    "serif": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:820px;padding:40px 28px 72px}"
+        "body{font-family:Georgia,\"Times New Roman\",serif}"
+        "h1{font-size:2.1rem;text-align:center;border:none;margin:0 0 10px}"
+        "h2{font-size:1.05rem;text-transform:uppercase;letter-spacing:.08em;border:none;"
+        "border-bottom:1px solid;padding-bottom:6px;margin:28px 0 12px}"
+        "h3{font-size:1rem;font-style:italic;margin:16px 0 2px}"
+        "p,li{font-size:.97rem;line-height:1.6}"
+    ),
+    # Creative: bold accent bands, diamond bullets.
+    "creative": (
+        ".doc-header{display:none}"
+        ".doc-main{max-width:840px;padding:0 0 56px}"
+        "h1{text-align:center;font-size:2.2rem;letter-spacing:.06em;border:none;margin:0 0 6px;"
+        "padding:20px 16px 24px;background:linear-gradient(90deg,transparent,currentColor 50%,transparent);"
+        "background-size:100% 2px;background-repeat:no-repeat;background-position:bottom}"
+        "h2{font-size:1.02rem;text-transform:uppercase;letter-spacing:.12em;border:none;"
+        "margin:30px 0 10px;font-weight:700}"
+        "h2::before{content:\"\";display:inline-block;width:8px;height:8px;margin-right:8px;"
+        "background:currentColor;transform:rotate(45deg)}"
+        "h3{font-size:1.05rem;margin:16px 0 2px}"
+        "p,li{font-size:.94rem;line-height:1.55}"
+    ),
+}
+
+TEMPLATE_IDS = set(TEMPLATE_CSS)
+
+
+def document_css(theme: str = "dark", print_: dict | None = None, template: str = "") -> str:
     """Build the document stylesheet for a theme (mirrors the app's tokens).
 
     With `print_` (e.g. {"paperSize": "a4", "orientation": "portrait",
     "pages": 1}) the stylesheet also targets a physical page: the paper
     size/orientation via `@page`, and fonts/images are auto-scaled (through a
-    `--doc-scale` root factor) to fit the requested page count.
+    `--doc-scale` root factor) to fit the requested page count. `template`
+    appends one of the `TEMPLATE_CSS` stylesheets (a popular CV layout); the
+    template wins ties against the base CSS by source order.
     """
     t = _DOC_THEMES.get(theme) or _DOC_THEMES["dark"]
     scale = 1.0
@@ -635,7 +1016,7 @@ def document_css(theme: str = "dark", print_: dict | None = None) -> str:
             "h1,h2,h3,h4,h5,h6{page-break-after:avoid}"
             "pre,blockquote,table,img{page-break-inside:avoid}}\n"
         )
-    return (
+    css = (
         ":root{--doc-scale:%s;color-scheme:%s}\n"
         "*{box-sizing:border-box}\n"
         "html{-webkit-text-size-adjust:100%%;font-size:calc(16px*var(--doc-scale))}\n"
@@ -695,6 +1076,10 @@ def document_css(theme: str = "dark", print_: dict | None = None) -> str:
         t["text"],
         t["border"],
     )
+    tpl = TEMPLATE_CSS.get(template or "")
+    if tpl:
+        css += "\n/* CV template: %s */\n%s" % (template, tpl)
+    return css
 
 
 def _first_heading(body: str) -> str:
@@ -705,11 +1090,19 @@ def _first_heading(body: str) -> str:
     return re.sub(r"<[^>]+>", "", m.group(1)).strip()
 
 
-def wrap_document_html(body: str, title: str = "", theme: str = "dark", print_: dict | None = None) -> str:
+def wrap_document_html(
+    body: str,
+    title: str = "",
+    theme: str = "dark",
+    print_: dict | None = None,
+    template: str = "",
+) -> str:
     """Wrap an HTML fragment into a standalone document styled like the app.
 
     `print_` (paper size / orientation / target pages) adds print-optimized
     CSS: `@page` sizing and auto-scaled fonts/images to fit the page count.
+    `template` selects a popular CV layout from `TEMPLATE_CSS` ("" = the app's
+    own layout).
     """
     t = _DOC_THEMES.get(theme) or _DOC_THEMES["dark"]
     doc_title = title or _first_heading(body) or "CVgood document"
@@ -725,7 +1118,7 @@ def wrap_document_html(body: str, title: str = "", theme: str = "dark", print_: 
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         + ("<title>%s</title>\n" % html.escape(doc_title))
         + "<style>\n"
-        + document_css(theme, print_)
+        + document_css(theme, print_, template)
         + "\n</style>\n</head>\n<body>\n"
         + header
         + "\n<main class=\"doc-main\">\n"
@@ -739,6 +1132,7 @@ def wrap_document_html(body: str, title: str = "", theme: str = "dark", print_: 
 # page + dark text + green accent).
 _LATEX_PREAMBLE = {
     "dark": r"""\usepackage{geometry}
+\usepackage{graphicx}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{parskip}
@@ -758,6 +1152,7 @@ _LATEX_PREAMBLE = {
 \titleformat*{\subsubsection}{\normalsize\bfseries\color{cvaccent}}
 """,
     "light": r"""\usepackage{geometry}
+\usepackage{graphicx}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{parskip}
@@ -778,6 +1173,7 @@ _LATEX_PREAMBLE = {
 """,
     # Preview-skin preambles: white "paper" (default) and sepia.
     "paper": r"""\usepackage{geometry}
+\usepackage{graphicx}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{parskip}
@@ -799,6 +1195,7 @@ _LATEX_PREAMBLE = {
     # "Color paper" — same white paper as above, but the accent keeps the
     # light theme's green (#466E24) so exported LaTeX stays colorful.
     "color-paper": r"""\usepackage{geometry}
+\usepackage{graphicx}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{parskip}
@@ -818,6 +1215,7 @@ _LATEX_PREAMBLE = {
 \titleformat*{\subsubsection}{\normalsize\bfseries\color{cvaccent}}
 """,
     "sepia": r"""\usepackage{geometry}
+\usepackage{graphicx}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{parskip}

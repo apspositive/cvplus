@@ -2,25 +2,29 @@ import { useEffect } from "react";
 import type { ActivityAction, ActivityEntry } from "@cvgood/shared";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
+import { t } from "../i18n";
 
 const ACTION_LABELS: Record<ActivityAction, string> = {
-  "project.created": "Created project",
-  "project.deleted": "Deleted project",
-  "project.archived": "Archived project",
-  "project.unarchived": "Restored project from archive",
-  "project.renamed": "Renamed project",
-  "project.imported": "Imported document",
-  "project.published": "Published",
-  "project.unpublished": "Unpublished",
-  "file.saved": "Edited file",
-  "file.created": "Created file",
-  "file.renamed": "Renamed file",
-  "file.deleted": "Deleted file",
-  "section.changed": "Changed sections",
-  "document.split": "Split document into sections",
-  "version.restored": "Restored version",
-  "version.committed": "Committed changes",
-  "cloud.pushed": "Pushed to cloud",
+  "project.created": t("Created project"),
+  "project.deleted": t("Deleted project"),
+  "project.archived": t("Archived project"),
+  "project.unarchived": t("Restored project from archive"),
+  "project.renamed": t("Renamed project"),
+  "project.imported": t("Imported document"),
+  "project.published": t("Published"),
+  "project.unpublished": t("Unpublished"),
+  "project.format-changed": t("Changed document format"),
+  "file.saved": t("Edited file"),
+  "file.created": t("Created file"),
+  "file.edited": t("Edited image"),
+  "file.renamed": t("Renamed file"),
+  "file.deleted": t("Deleted file"),
+  "section.changed": t("Changed sections"),
+  "document.split": t("Split document into sections"),
+  "version.restored": t("Restored version"),
+  "version.checked-out": t("Checked out version"),
+  "version.committed": t("Committed changes"),
+  "cloud.pushed": t("Pushed to cloud"),
 };
 
 function shortId(id: string): string {
@@ -41,12 +45,15 @@ export default function ActivityPanel({ onClose }: { onClose: () => void }) {
   }, [loadActivity]);
 
   return (
-    <Modal title="Activity" onClose={onClose} wide>
+    <Modal title={t("Activity")} onClose={onClose} wide>
       <p className="muted history-toolbar">
-        Every create, import, edit, publish and delete across your documents — a durable, git-style history that
-        survives project deletion.
+        {t(
+          "Every create, import, edit, publish and delete across your documents — a durable, git-style history that survives project deletion.",
+        )}
       </p>
-      {(activity ?? []).length === 0 && <p className="empty-hint">No activity yet — changes to your documents will show up here.</p>}
+      {(activity ?? []).length === 0 && (
+        <p className="empty-hint">{t("No activity yet — changes to your documents will show up here.")}</p>
+      )}
       <ul className="history-list">
         {activity?.map((entry: ActivityEntry) => (
           <li key={entry.id} className="history-row">

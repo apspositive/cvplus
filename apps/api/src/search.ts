@@ -3,8 +3,14 @@ import path from "node:path";
 import type { DocFormat, HrCandidateItem, HrSearchResult, ProjectMeta } from "@cvgood/shared";
 import { PROJECTS_DIR } from "./storage/storage";
 import { publishedSnapshot, type PublishedSnapshot } from "./storage/publishing";
+import {
+  getPublishedCandidatesCache,
+  setPublishedCandidatesCache,
+  type PublishedCandidate,
+} from "./storage/published";
 import { countNotes } from "./storage/notes";
 import { findUser } from "./storage/users";
+import { logger } from "./utils/logger";
 
 /**
  * HR search over *published* CVs.
@@ -14,14 +20,21 @@ import { findUser } from "./storage/users";
  * exposed — never live files, history, notes or contact details.
  */
 
-export interface PublishedCandidate {
-  meta: ProjectMeta;
-  snapshot: PublishedSnapshot;
-}
+export type { PublishedCandidate } from "./storage/published";
 
-/** Scan the project store for published projects with a snapshot. */
+/**
+ * The published index is scanned from disk. It only changes through
+ * publish/unpublish/delete, which invalidate the cache — so between those
+ * mutations every search is served from memory instead of re-reading every
+ * project directory.
+ */
 export function publishedCandidates(): PublishedCandidate[] {
-  if (!fs.existsSync(PROJECTS_DIR)) return [];
+  const cached = getPublishedCandidatesCache();
+  if (cached) return cached;
+  if (!fs.existsSync(PROJECTS_DIR)) {
+    setPublishedCandidatesCache([]);
+    return [];
+  }
   const out: PublishedCandidate[] = [];
   for (const entry of fs.readdirSync(PROJECTS_DIR)) {
     const dir = path.join(PROJECTS_DIR, entry);
@@ -32,10 +45,12 @@ export function publishedCandidates(): PublishedCandidate[] {
       if (meta.published !== true) continue;
       const snapshot = publishedSnapshot(meta.id);
       if (snapshot) out.push({ meta, snapshot });
-    } catch {
-      // skip corrupt project dirs
+    } catch (err) {
+      // skip corrupt project dirs, but keep them visible in the logs
+      logger.warn(`Skipping corrupt project dir: ${dir}`, err instanceof Error ? err.message : String(err));
     }
   }
+  setPublishedCandidatesCache(out);
   return out;
 }
 
@@ -69,9 +84,17 @@ function matchesQuery(item: HrCandidateItem, q: string, snapshot: PublishedSnaps
   return needle.split(/\s+/).filter(Boolean).every((term) => haystack.includes(term));
 }
 
-function toItem(c: PublishedCandidate, viewerId: string): HrCandidateItem {
+const EMPTY_PROFILE = { headline: "", skills: [], location: "", tags: [], bio: "" };
+
+/**
+ * Build the public HR item for a published candidate: curated profile fields
+ * + the frozen snapshot's metadata (published document tags, salary
+ * expectations and the derived internal cost rating). Never exposes live
+ * files, history or PII.
+ */
+export function candidateItem(c: PublishedCandidate, viewerId: string, savedByMe = false): HrCandidateItem {
   const owner = findUser(c.meta.ownerId);
-  const profile = owner?.profile ?? { headline: "", skills: [], location: "", tags: [], bio: "" };
+  const profile = owner?.profile ?? EMPTY_PROFILE;
   return {
     projectId: c.meta.id,
     title: c.meta.name,
@@ -80,12 +103,15 @@ function toItem(c: PublishedCandidate, viewerId: string): HrCandidateItem {
     headline: profile.headline ?? "",
     skills: profile.skills ?? [],
     location: profile.location ?? "",
-    tags: profile.tags ?? [],
+    /** Document tags frozen in the published snapshot (auto + manual). */
+    tags: c.snapshot.tags ?? [],
     format: c.meta.format,
     words: c.snapshot.content.split(/\s+/).filter(Boolean).length,
     updatedAt: c.meta.updatedAt,
     publishedAt: c.snapshot.publishedAt,
-    savedByMe: false, // filled in by the route (shortlist lives in the HR route)
+    salary: c.snapshot.salary ?? null,
+    costRating: c.snapshot.costRating ?? null,
+    savedByMe,
     notesCount: countNotes(c.meta.id, viewerId),
   };
 }
@@ -100,7 +126,7 @@ export function searchCandidates(filters: HrFilters, viewerId: string): HrSearch
   const tags = (filters.tags ?? []).map((t) => t.toLowerCase()).filter(Boolean);
   const q = (filters.q ?? "").trim();
 
-  let items = publishedCandidates().map((c) => toItem(c, viewerId));
+  let items = publishedCandidates().map((c) => candidateItem(c, viewerId));
 
   if (format && format !== "pdf") items = items.filter((i) => i.format === format);
   if (skills.length > 0) {

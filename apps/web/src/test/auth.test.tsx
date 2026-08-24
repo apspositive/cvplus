@@ -13,6 +13,8 @@ vi.mock("../api/client", () => ({
   logout: vi.fn(),
   getMe: vi.fn(),
   updateProfile: vi.fn(),
+  forgotPassword: vi.fn(),
+  resetPassword: vi.fn(),
   listProjects: vi.fn(),
   getProject: vi.fn(),
   createProject: vi.fn(),
@@ -173,5 +175,48 @@ describe("LoginPage", () => {
     expect(
       await screen.findByText(/Social sign-in is not configured on this server/),
     ).toBeInTheDocument();
+  });
+
+  it("requests a password reset and shows the result", async () => {
+    vi.mocked(client.forgotPassword).mockResolvedValue({
+      ok: true,
+      message: "If an account exists for this email, a reset link has been sent.",
+      resetLink: "http://localhost:5173/login?reset=abc123",
+    });
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    expect(screen.getByRole("button", { name: "Request password reset" })).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText("you@example.com"), "a@b.dev");
+    await userEvent.click(screen.getByRole("button", { name: "Request password reset" }));
+    await waitFor(() => {
+      expect(client.forgotPassword).toHaveBeenCalledWith("a@b.dev");
+    });
+    expect(
+      screen.getByText("If an account exists for this email, a reset link has been sent."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/http:\/\/localhost:5173\/login\?reset=abc123/)).toBeInTheDocument();
+  });
+
+  it("starts the reset flow with a token from the URL", async () => {
+    vi.mocked(client.resetPassword).mockResolvedValue({ ok: true });
+    render(
+      <MemoryRouter initialEntries={["/login?reset=abc123"]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    const tokenInput = screen.getByPlaceholderText("Reset token") as HTMLInputElement;
+    expect(tokenInput.value).toBe("abc123");
+    await userEvent.type(screen.getByPlaceholderText("At least 8 characters"), "newpassword123");
+    await userEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    await waitFor(() => {
+      expect(client.resetPassword).toHaveBeenCalledWith("abc123", "newpassword123");
+    });
+    // Back on the sign-in view with the success message.
+    expect(await screen.findByText("Your password has been reset. You can now sign in.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Sign in" }).at(-1)).toBeInTheDocument();
   });
 });

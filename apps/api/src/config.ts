@@ -37,6 +37,15 @@ export const S3_SECRET_ACCESS_KEY = process.env.S3_SECRET_ACCESS_KEY ?? "";
 /** Secret used to sign session tokens. Set a strong value in production. */
 export const JWT_SECRET = process.env.JWT_SECRET ?? "dev-only-insecure-secret-change-me";
 
+/**
+ * Public URL of the web app (used to build password-reset links). Defaults to
+ * the local dev URL; set it to the real origin behind a reverse proxy.
+ */
+export const FRONTEND_URL = (process.env.FRONTEND_URL ?? "http://localhost:5173").replace(/\/+$/, "");
+
+/** How long a password-reset link stays valid, in ms (default 1 hour). */
+export const PASSWORD_RESET_TTL_MS = Number(process.env.PASSWORD_RESET_TTL_MS ?? 60 * 60 * 1000);
+
 /* ------------------------------------------------------------------ */
 /* OAuth / social sign-in (Google, Microsoft, Apple)                    */
 /* ------------------------------------------------------------------ */

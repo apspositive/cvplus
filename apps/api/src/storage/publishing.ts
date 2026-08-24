@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { DocFormat, PublishStatus, ProjectMeta } from "@cvgood/shared";
+import type { CostRating, DocFormat, PublishStatus, ProjectMeta, SalaryExpectation } from "@cvgood/shared";
+import { costRating } from "@cvgood/shared";
 import { HttpError } from "../utils/errors";
 import { appendAudit } from "./audit";
 import { appendVersion } from "./history";
+import { invalidatePublishedCandidates } from "./published";
 import { PROJECTS_DIR, getProject, readFile, saveProjectMeta } from "./storage";
+import { inlineProjectImages } from "../utils/images";
 
 /**
  * Publishing = the candidate's explicit consent to be found by HRs.
@@ -23,6 +26,12 @@ export interface PublishedSnapshot {
   format: DocFormat;
   publishedAt: string;
   publishedBy: string;
+  /** Mandatory salary expectation attached by the candidate at publish time. */
+  salary: SalaryExpectation;
+  /** Internal 1..5 cost rating derived from the salary expectation (for HR). */
+  costRating: CostRating;
+  /** Document tags (auto-generated + manual) frozen at publish time. */
+  tags: string[];
 }
 
 export function publishedSnapshot(projectId: string): PublishedSnapshot | null {
@@ -37,10 +46,19 @@ function projectDir0(id: string): string {
   return path.join(PROJECTS_DIR, id);
 }
 
-export function publishProject(projectId: string, actorId: string): PublishedSnapshot {
+export function publishProject(projectId: string, actorId: string, salary: SalaryExpectation): PublishedSnapshot {
   const meta = getProject(projectId);
   if (!meta.mainFile) throw new HttpError(400, "Project has no main file to publish");
   const { content } = readFile(projectId, meta.mainFile);
+
+  // Freeze a *self-contained* snapshot: local image references (markdown
+  // `![alt](assets/x.png)` / HTML `<img src="assets/x.png">`) become data
+  // URIs, so the published document renders anywhere (the web "published"
+  // view, the HR modal) without depending on the live project folder — and a
+  // stale reference becomes an inline placeholder instead of a 404 in the HR
+  // console. LaTeX refs are left alone (includegraphics is a converter concern).
+  const snapshotContent =
+    meta.format === "html" || meta.format === "markdown" ? inlineProjectImages(projectId, content, true) : content;
 
   // A publish is a meaningful checkpoint: keep it in the version history too.
   const version = appendVersion({
@@ -53,10 +71,13 @@ export function publishProject(projectId: string, actorId: string): PublishedSna
 
   const snapshot: PublishedSnapshot = {
     versionId: version.id,
-    content,
+    content: snapshotContent,
     format: meta.format,
     publishedAt: new Date().toISOString(),
     publishedBy: actorId,
+    salary,
+    costRating: costRating(salary),
+    tags: meta.tags ?? [],
   };
   fs.writeFileSync(path.join(projectDir0(projectId), PUBLISHED_FILE), JSON.stringify(snapshot, null, 2));
 
@@ -65,6 +86,7 @@ export function publishProject(projectId: string, actorId: string): PublishedSna
   fresh.publishedAt = snapshot.publishedAt;
   saveProjectMeta(fresh);
   appendAudit(projectId, actorId, "publish", snapshot.publishedAt);
+  invalidatePublishedCandidates();
   return snapshot;
 }
 
@@ -76,6 +98,7 @@ export function unpublishProject(projectId: string, actorId: string): ProjectMet
   meta.publishedAt = null;
   saveProjectMeta(meta);
   appendAudit(projectId, actorId, "unpublish");
+  invalidatePublishedCandidates();
   return meta;
 }
 
@@ -86,5 +109,8 @@ export function publishStatus(projectId: string): PublishStatus {
     published: meta.published === true && snapshot !== null,
     publishedAt: meta.publishedAt ?? null,
     versionId: snapshot?.versionId ?? null,
+    salary: snapshot?.salary ?? null,
+    costRating: snapshot?.costRating ?? null,
+    tags: snapshot?.tags ?? [],
   };
 }

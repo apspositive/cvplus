@@ -1,4 +1,5 @@
 import { useTheme } from "../theme";
+import { t } from "../i18n";
 
 /**
  * Header theme switcher: a single button toggles light<->dark. The preference
@@ -15,8 +16,8 @@ export default function ThemeMenu() {
       <button
         className="theme-toggle"
         onClick={toggle}
-        title={`Switch to ${resolved === "dark" ? "light" : "dark"} theme`}
-        aria-label="Toggle light/dark theme"
+        title={t("Switch to {theme} theme", { theme: resolved === "dark" ? t("light") : t("dark") })}
+        aria-label={t("Toggle light/dark theme")}
       >
         {icon}
       </button>

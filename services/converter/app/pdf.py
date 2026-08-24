@@ -29,11 +29,14 @@ from .parsers import parse
 try:
     from reportlab.lib import colors
     from reportlab.lib.colors import HexColor
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import inch
     from reportlab.platypus import (
+        BalancedColumns,
         HRFlowable,
+        Image,
         ListFlowable,
         ListItem,
         Paragraph,
@@ -57,11 +60,13 @@ def generate_pdf(
     source_format: str,
     theme: str = "dark",
     print_: dict | None = None,
+    template: str = "",
 ) -> Tuple[bytes, List[str]]:
     """Return (pdf_bytes, warnings). `theme` mirrors the app theme so the PDF
     keeps the app's colors (dark teal page / light pistachio page). `print_`
     selects the paper size/orientation and auto-scales fonts to fit the
-    requested page count."""
+    requested page count. `template` selects a popular CV layout (see
+    `fallback.TEMPLATE_CSS`); "" = the app's own layout."""
     warnings: List[str] = []
     info = tools()
 
@@ -78,7 +83,10 @@ def generate_pdf(
             import weasyprint
 
             html = fallback.wrap_document_html(
-                fallback.to_html(content, source_format), theme=theme, print_=print_
+                fallback.to_html(content, source_format),
+                theme=theme,
+                print_=print_,
+                template=template,
             )
             pdf = weasyprint.HTML(string=html).write_pdf()
             return pdf, warnings
@@ -87,7 +95,7 @@ def generate_pdf(
                 "weasyprint PDF generation failed (%s); using fallback" % exc
             )
 
-    pdf = _reportlab_pdf(content, source_format, theme, print_)
+    pdf = _reportlab_pdf(content, source_format, theme, print_, template)
     warnings.append(
         "PDF generated with the reportlab fallback (no pandoc/weasyprint)"
     )
@@ -246,19 +254,43 @@ def _pdf_pagesize(print_: dict | None):
     return base
 
 
+# PDF (reportlab fallback) rendering per CV template. The CSS templates can't
+# run inside reportlab, so each maps to a small typography/layout recipe: font
+# family, centered title, uppercase section headings, tighter spacing, and
+# two-column balancing where the CSS template is two-column.
+_REPORTLAB_TEMPLATES = {
+    "classic": {"font": "Helvetica", "title_center": True, "upper_h2": True},
+    "deedy": {"font": "Helvetica", "title_center": True, "upper_h1": True, "upper_h2": True, "columns": 2, "compact": True},
+    "altacv": {"font": "Helvetica", "title_center": True, "upper_h2": True},
+    "fancy": {"font": "Helvetica", "title_center": True, "upper_h2": True},
+    "academic": {"font": "Times-Roman", "title_center": True, "upper_h2": True},
+    "twocolumn": {"font": "Helvetica", "title_center": True, "upper_h2": True, "columns": 2},
+    "engineering": {"font": "Helvetica", "title_center": True, "upper_h1": True, "upper_h2": True, "columns": 2, "compact": True},
+    "minimal": {"font": "Helvetica", "title_center": True, "upper_h2": True},
+    "serif": {"font": "Times-Roman", "title_center": True, "upper_h2": True},
+    "creative": {"font": "Helvetica", "title_center": True, "upper_h2": True},
+}
+
+_BOLD_FONT = {"Helvetica": "Helvetica-Bold", "Times-Roman": "Times-Bold"}
+
+
 class _HtmlToPdf(HTMLParser):
     """Render the converter's HTML output into reportlab flowables.
 
     Handles headings, paragraphs, ordered/unordered lists (incl. nesting),
-    code blocks, blockquotes, horizontal rules, tables, and inline
-    bold/italic/code/links — with the app theme's colors. `scale` shrinks the
-    base font sizes so the document fits the requested print page count.
+    code blocks, blockquotes, horizontal rules, tables, images (data URIs),
+    and inline bold/italic/code/links — with the app theme's colors. `scale`
+    shrinks the base font sizes so the document fits the requested print page
+    count; `template` applies a CV template recipe (fonts, headings, columns).
     """
 
-    def __init__(self, palette: dict, scale: float = 1.0):
+    def __init__(self, palette: dict, scale: float = 1.0, template: str = "", max_width: float = 470.0):
         super().__init__(convert_charrefs=True)
         self.p = palette
         self.scale = scale
+        self.tpl = _REPORTLAB_TEMPLATES.get(template or "") or {}
+        self.font = self.tpl.get("font", "Helvetica")
+        self.max_width = max_width
         self.story: list = []
         self.skip_depth = 0
         self.inline: List[str] = []
@@ -305,6 +337,54 @@ class _HtmlToPdf(HTMLParser):
             return None
         return Paragraph(text, self._body_style())
 
+    def _append_image(self, attrs: dict):
+        """Embed a data-URI image (the API inlines project images before PDF
+        generation). Sized by the `width` attr when present (px/% of the frame),
+        otherwise by the natural size, clamped to the column width; honors the
+        align style emitted by `{align=…}`. Unreadable images are skipped."""
+        src = attrs.get("src", "")
+        if not src.startswith("data:"):
+            return  # only embedded images are available to the converter
+        try:
+            import base64
+            from io import BytesIO
+
+            from reportlab.lib.utils import ImageReader
+            from reportlab.platypus import Image
+
+            _, _, b64 = src.partition(",")
+            reader = ImageReader(BytesIO(base64.b64decode(b64)))
+            iw, ih = reader.getSize()
+            if not iw or not ih:
+                return
+            px = 72.0 / 96.0  # 96 dpi → pt
+            width_attr = attrs.get("width", "")
+            if width_attr:
+                w = None
+                try:
+                    if "%" in width_attr:
+                        w = self.max_width * float(width_attr.rstrip("%").strip()) / 100.0
+                    else:
+                        w = float(width_attr.rstrip("px").strip()) * px
+                except ValueError:
+                    w = None
+                if w is None or w <= 0:
+                    w = min(iw * px, self.max_width)
+            else:
+                w = min(iw * px, self.max_width)
+            w = min(w, self.max_width)
+            h = w * ih / iw
+            style = attrs.get("style", "")
+            hAlign = "CENTER" if "margin-left:auto;margin-right:auto" in style else (
+                "RIGHT" if "margin-left:auto;margin-right:0" in style else "LEFT"
+            )
+            img = Image(BytesIO(base64.b64decode(b64)), width=w, height=h, hAlign=hAlign)
+            img.spaceBefore = 6
+            img.spaceAfter = 6
+            self._append(img)
+        except Exception:
+            return  # unreadable image — skip it rather than fail the PDF
+
     def _append(self, flowable):
         if flowable is None:
             return
@@ -316,15 +396,19 @@ class _HtmlToPdf(HTMLParser):
             self.story.append(flowable)
 
     def _body_style(self):
+        compact = self.tpl.get("compact")
+        size = (9.2 if compact else 10) * self.scale
+        leading = (11.5 if compact else 13) * self.scale
         return ParagraphStyle(
             "doc-body",
             parent=self._styles()["BodyText"],
             leftIndent=12 if self.blockquote_depth else 0,
+            fontName=self.font,
             textColor=HexColor(self.p["muted"]) if self.blockquote_depth else HexColor(self.p["text"]),
-            fontSize=10 * self.scale,
-            leading=13 * self.scale,
-            spaceBefore=4,
-            spaceAfter=6,
+            fontSize=size,
+            leading=leading,
+            spaceBefore=3 if compact else 4,
+            spaceAfter=4 if compact else 6,
         )
 
     def _styles(self):
@@ -347,6 +431,9 @@ class _HtmlToPdf(HTMLParser):
             self._flush_inline()
             self.pending_block = "p"
             self.inline = []
+        elif tag == "img":
+            self._flush_inline()
+            self._append_image(dict(attrs))
         elif tag == "blockquote":
             self._flush_inline()
             self.blockquote_depth += 1
@@ -395,14 +482,20 @@ class _HtmlToPdf(HTMLParser):
             text = self._inline_text()
             self.inline = []
             if text:
+                tpl = self.tpl
+                if (level == 1 and tpl.get("upper_h1")) or (level >= 2 and tpl.get("upper_h2")):
+                    text = text.upper()
+                bold = _BOLD_FONT.get(self.font, "Helvetica-Bold")
+                compact = tpl.get("compact")
                 style = ParagraphStyle(
                     "doc-h%d" % level,
                     parent=self._styles()["Heading%d" % min(level, 4)],
-                    fontName="Helvetica-Bold",
-                    fontSize=_HEADING_SIZES[level] * self.scale,
+                    fontName=bold,
+                    fontSize=_HEADING_SIZES[level] * self.scale * (0.85 if compact else 1.0),
                     textColor=HexColor(self.p["accent"]),
-                    spaceBefore=14 if level > 1 else 4,
-                    spaceAfter=6,
+                    alignment=(TA_CENTER if (level == 1 and tpl.get("title_center")) else TA_LEFT),
+                    spaceBefore=(10 if compact else 14) if level > 1 else 4,
+                    spaceAfter=6 if level == 1 else 3,
                 )
                 self._append(Paragraph(text, style))
             self.pending_block = None
@@ -504,6 +597,7 @@ def _reportlab_pdf(
     source_format: str,
     theme: str = "dark",
     print_: dict | None = None,
+    template: str = "",
 ) -> bytes:
     if not _REPORTLAB:
         raise PdfError("reportlab is not installed; cannot generate PDFs")
@@ -513,16 +607,30 @@ def _reportlab_pdf(
     pagesize = _pdf_pagesize(print_)
     # Print-optimized docs get tighter margins to help the fit.
     margin = {1: 0.55, 2: 0.7, 3: 0.8}.get(int((print_ or {}).get("pages") or 1), 0.85) if print_ else 0.85
+    frame_w = pagesize[0] - 2 * margin * inch
+    tpl = _REPORTLAB_TEMPLATES.get(template or "") or {}
+    # Images inside two-column templates must fit a column, not the full frame.
+    avail = frame_w / 2 if tpl.get("columns") == 2 else frame_w
 
     html = fallback.to_html(content, source_format)
-    parser = _HtmlToPdf(palette, scale=scale)
+    parser = _HtmlToPdf(palette, scale=scale, template=template, max_width=avail)
     parser.feed(html)
     parser.close()
     # Any trailing inline content becomes a paragraph.
     trailing = parser._flush_inline()
     if trailing:
         parser.story.append(trailing)
-    story = parser.story
+    story: list = parser.story
+
+    if tpl.get("columns") == 2:
+        # Keep a leading full-width title (the name) above the balanced columns.
+        title_fb = None
+        if story and isinstance(story[0], Paragraph) and getattr(story[0].style, "name", "") == "doc-h1":
+            title_fb = story.pop(0)
+        if story:
+            story = [BalancedColumns(story, nCols=2, innerPadding=18)]
+        if title_fb is not None:
+            story = [title_fb] + story
 
     buffer = io.BytesIO()
     title = _first_heading_title(content, source_format) or "CVgood document"

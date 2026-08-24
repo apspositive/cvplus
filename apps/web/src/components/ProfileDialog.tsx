@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { User } from "@cvgood/shared";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
+import { t } from "../i18n";
 
 function parseList(value: string): string[] {
   return value.split(",").map((s) => s.trim()).filter(Boolean);
@@ -37,41 +38,41 @@ export default function ProfileDialog({ user, onClose }: { user: User; onClose: 
   };
 
   return (
-    <Modal title="Profile" onClose={onClose}>
+    <Modal title={t("Profile")} onClose={onClose}>
       <div className="profile-form">
         <p className="muted">
-          Your profile is shown to HRs in search results — but only on CVs you explicitly publish.
+          {t("Your profile is shown to HRs in search results — but only on CVs you explicitly publish.")}
         </p>
         <label className="field">
-          <span>Name</span>
+          <span>{t("Name")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field">
-          <span>Headline</span>
+          <span>{t("Headline")}</span>
           <input value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="e.g. Full-stack engineer, 6 years" />
         </label>
         <label className="field">
-          <span>Skills (comma separated)</span>
+          <span>{t("Skills (comma separated)")}</span>
           <input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder="TypeScript, React, Python" />
         </label>
         <label className="field">
-          <span>Location</span>
+          <span>{t("Location")}</span>
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Berlin" />
         </label>
         <label className="field">
-          <span>Tags (comma separated)</span>
+          <span>{t("Tags (comma separated)")}</span>
           <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="backend, ai" />
         </label>
         <label className="field">
-          <span>Bio</span>
+          <span>{t("Bio")}</span>
           <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
         </label>
         <div className="modal-actions">
           <button className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button className="btn btn-primary" onClick={() => void save()} disabled={busy}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? t("Saving…") : t("Save")}
           </button>
         </div>
       </div>

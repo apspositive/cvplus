@@ -4,6 +4,7 @@ import type { DocVersion, DocVersionSummary } from "@cvgood/shared";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
 import { projectDir } from "./storage";
+import { getHeadBranch, setBranchHead, loadRefs } from "./refs";
 
 /**
  * Append-only document versioning.
@@ -27,6 +28,8 @@ export function appendVersion(input: {
   content: string;
   message: string;
   authorId: string;
+  /** Real stored byte length (base64 payloads inflate — pass it when known). */
+  size?: number;
 }): DocVersion {
   // Git-style chain: link to the previous snapshot of the same file, so the
   // history of a single file reads like a linear commit list.
@@ -39,12 +42,20 @@ export function appendVersion(input: {
     message: input.message,
     authorId: input.authorId,
     createdAt: new Date().toISOString(),
-    size: Buffer.byteLength(input.content, "utf8"),
+    size: input.size ?? Buffer.byteLength(input.content, "utf8"),
     parentId: parent ? parent.id : null,
   };
   const file = historyFile(input.projectId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${JSON.stringify(version)}\n`);
+
+  // Update the current branch head to the new version (git-like behavior).
+  try {
+    const head = getHeadBranch(input.projectId) || "main";
+    setBranchHead(input.projectId, head, version.id);
+  } catch {
+    // best-effort: refs may be unavailable; do not fail the commit over refs
+  }
 
   // Cap the file at a sane size for very active projects.
   const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);

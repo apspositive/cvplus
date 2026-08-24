@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import type { AiProviderId, AiSettings, AiSettingsPublic } from "@cvgood/shared";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
+import { t } from "../i18n";
 
 type Tab = "providers" | "cloud";
 
@@ -82,13 +83,13 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
   const provider = (id: AiProviderId) => aiSettings?.providers.find((p) => p.id === id);
 
   return (
-    <Modal title="Settings" onClose={closeSettings} wide>
+    <Modal title={t("Settings")} onClose={closeSettings} wide>
       <div className="tabs">
         <button className={`tab ${tab === "providers" ? "tab-active" : ""}`} onClick={() => setTab("providers")}>
-          AI Providers
+          {t("AI Providers")}
         </button>
         <button className={`tab ${tab === "cloud" ? "tab-active" : ""}`} onClick={() => setTab("cloud")}>
-          Cloud
+          {t("Cloud")}
         </button>
       </div>
 
@@ -107,14 +108,14 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
                       onChange={() => setActive(p.id)}
                     />
                     <span className="provider-name">{p.name}</span>
-                    {!p.configured && <span className="badge badge-muted">not configured</span>}
+                    {!p.configured && <span className="badge badge-muted">{t("not configured")}</span>}
                   </label>
                   <p className="provider-desc">{p.description}</p>
 
                   {p.id === "openai" && (
                     <div className="provider-fields">
                       <label className="field">
-                        <span>Base URL</span>
+                        <span>{t("Base URL")}</span>
                         <input
                           type="text"
                           value={form.openai.baseUrl}
@@ -123,7 +124,7 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
                         />
                       </label>
                       <label className="field">
-                        <span>API key</span>
+                        <span>{t("API key")}</span>
                         <input
                           type="password"
                           value={form.openai.apiKey}
@@ -133,7 +134,7 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
                         />
                       </label>
                       <label className="field">
-                        <span>Model</span>
+                        <span>{t("Model")}</span>
                         <input
                           type="text"
                           value={form.openai.model}
@@ -147,7 +148,7 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
                   {p.id === "gemini" && (
                     <div className="provider-fields">
                       <label className="field">
-                        <span>API key</span>
+                        <span>{t("API key")}</span>
                         <input
                           type="password"
                           value={form.gemini.apiKey}
@@ -157,7 +158,7 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
                         />
                       </label>
                       <label className="field">
-                        <span>Model</span>
+                        <span>{t("Model")}</span>
                         <input
                           type="text"
                           value={form.gemini.model}
@@ -173,14 +174,15 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
           </div>
           <div className="modal-actions">
             <button className="btn btn-primary" onClick={() => void onSave()} disabled={saving || !aiSettings}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? t("Saving…") : t("Save")}
             </button>
           </div>
-          {!aiSettings && <p className="muted">Loading settings…</p>}
+          {!aiSettings && <p className="muted">{t("Loading settings…")}</p>}
           {aiSettings && provider("internal") && (
             <p className="muted">
-              Internal is built-in and works offline (no key). Leave an API key field empty to keep the
-              existing key.
+              {t(
+                "Internal is built-in and works offline (no key). Leave an API key field empty to keep the existing key.",
+              )}
             </p>
           )}
         </div>
@@ -192,14 +194,14 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
             {cloudStatus ? (
               <>
                 <p>
-                  <strong>Provider:</strong> {cloudStatus.provider}
+                  <strong>{t("Provider:")}</strong> {cloudStatus.provider}
                 </p>
                 <p>
-                  <strong>Location:</strong> {cloudStatus.location}
+                  <strong>{t("Location:")}</strong> {cloudStatus.location}
                 </p>
               </>
             ) : (
-              <p className="muted">Loading cloud status…</p>
+              <p className="muted">{t("Loading cloud status…")}</p>
             )}
           </div>
 
@@ -208,15 +210,15 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
               className="btn"
               onClick={() => currentProjectId && void cloudPush(currentProjectId)}
               disabled={!currentProjectId}
-              title={currentProjectId ? "Push current project" : "Open a project to push it"}
+              title={currentProjectId ? t("Push current project") : t("Open a project to push it")}
             >
-              ☁ Push current project
+              {t("☁ Push current project")}
             </button>
           </div>
 
-          <h3 className="section-title">Cloud items</h3>
+          <h3 className="section-title">{t("Cloud items")}</h3>
           {(cloudStatus?.items ?? []).length === 0 ? (
-            <p className="empty-hint">Nothing in the cloud yet.</p>
+            <p className="empty-hint">{t("Nothing in the cloud yet.")}</p>
           ) : (
             <ul className="cloud-list">
               {cloudStatus?.items.map((item) => (
@@ -230,9 +232,9 @@ export default function SettingsModal({ currentProjectId }: { currentProjectId?:
                   <button
                     className="btn btn-sm"
                     onClick={() => void onPull(item.key)}
-                    title={`Pull "${item.name}" into a new project`}
+                    title={t('Pull "{name}" into a new project', { name: item.name })}
                   >
-                    Pull
+                    {t("Pull")}
                   </button>
                 </li>
               ))}

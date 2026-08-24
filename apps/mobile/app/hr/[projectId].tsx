@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { WebView } from "react-native-webview";
 import type { HrCandidateDetail, HrNote } from "@cvgood/shared";
+import { formatSalary } from "@cvgood/shared";
 import * as api from "../../lib/api";
 import { Button, Card, ConfirmModal, Spinner } from "../../lib/ui";
 import { colors, spacing } from "../../lib/theme";
@@ -71,6 +72,8 @@ export default function CandidateScreen() {
         <View style={styles.chips}>
           {detail.location ? <Text style={styles.chip}>{detail.location}</Text> : null}
           <Text style={styles.chip}>{detail.format}</Text>
+          {detail.salary ? <Text style={styles.chip}>{formatSalary(detail.salary)}</Text> : null}
+          {detail.costRating ? <Text style={styles.chip}>cost {detail.costRating.level}/5</Text> : null}
           <Text style={styles.chip}>{detail.words} words</Text>
         </View>
         {detail.skills.length > 0 ? <Text style={styles.skills}>{detail.skills.join(" · ")}</Text> : null}

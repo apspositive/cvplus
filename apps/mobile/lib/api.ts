@@ -15,6 +15,7 @@ import type {
   ParseResult,
   ProjectMeta,
   PublishStatus,
+  SalaryExpectation,
   SectionOperation,
   User,
 } from "@cvgood/shared";
@@ -220,8 +221,11 @@ export function getPublishStatus(id: string): Promise<PublishStatus> {
   return request<PublishStatus>(`/projects/${encodeURIComponent(id)}/publish-status`);
 }
 
-export function publishProject(id: string): Promise<{ status: PublishStatus }> {
-  return request<{ status: PublishStatus }>(`/projects/${encodeURIComponent(id)}/publish`, { method: "POST" });
+export function publishProject(id: string, salary: SalaryExpectation): Promise<{ status: PublishStatus }> {
+  return request<{ status: PublishStatus }>(`/projects/${encodeURIComponent(id)}/publish`, {
+    method: "POST",
+    json: { salary },
+  });
 }
 
 export function unpublishProject(id: string): Promise<{ status: PublishStatus }> {

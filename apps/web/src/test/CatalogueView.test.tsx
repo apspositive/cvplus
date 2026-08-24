@@ -34,6 +34,9 @@ vi.mock("../api/client", () => ({
   getCloudStatus: vi.fn(),
   cloudPush: vi.fn(),
   cloudPull: vi.fn(),
+  publish: vi.fn(),
+  unpublish: vi.fn(),
+  getPublishStatus: vi.fn(),
   downloadFile: vi.fn(),
   uploadImage: vi.fn(),
   isImagePath: vi.fn(() => false),
@@ -51,6 +54,7 @@ vi.mock("../api/client", () => ({
   formatOfImportTarget: vi.fn(() => "markdown"),
   getOAuthProviders: vi.fn(async () => ({ providers: [] })),
   oauthStartUrl: vi.fn((p: string) => `/api/auth/oauth/${p}/start`),
+  LABEL_COLORS: ["red", "orange", "yellow", "green", "blue", "purple"],
   DEFAULT_PRINT: { enabled: false, paperSize: "a4", orientation: "portrait", pages: 1 },
 }));
 
@@ -115,15 +119,48 @@ describe("CatalogueView", () => {
     );
 
     expect(await screen.findByText("Resume")).toBeInTheDocument();
-    expect(screen.getByText("Markdown")).toBeInTheDocument();
+    // The format tag was removed from the tiles (the table row still shows it).
+    expect(screen.queryByText("Markdown")).not.toBeInTheDocument();
     expect(screen.getByText("120 words · 2 sections")).toBeInTheDocument();
 
     const card = screen.getByText("Resume").closest<HTMLElement>(".project-card");
     expect(card).not.toBeNull();
-    expect(within(card!).getByRole("button", { name: "Open" })).toBeInTheDocument();
+    // No Open button — clicking the tile itself opens the project.
+    expect(within(card!).queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
     expect(within(card!).getByRole("button", { name: /Export/ })).toBeInTheDocument();
     expect(within(card!).getByRole("button", { name: "Archive" })).toBeInTheDocument();
     expect(within(card!).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
+
+  it("publishes the document from the tile (salary expectations first)", async () => {
+    const user = userEvent.setup();
+    useStore.setState({
+      user: {
+        id: "u1", email: "a@b.dev", name: "Alice", role: "candidate", createdAt: "2026-01-01T00:00:00.000Z",
+        profile: { headline: "", skills: [], location: "", tags: [], bio: "" },
+      },
+    });
+    vi.mocked(client.publish).mockResolvedValue({
+      status: { published: true, publishedAt: "2026-01-03T00:00:00.000Z", versionId: "v2", salary: { amount: 5000, currency: "USD", rate: "month" }, costRating: { level: 2, annualized: 60000, annualizedUsd: 60000 }, tags: [] },
+      snapshot: { versionId: "v2", publishedAt: "2026-01-03T00:00:00.000Z", salary: { amount: 5000, currency: "USD", rate: "month" }, costRating: { level: 2, annualized: 60000, annualizedUsd: 60000 }, tags: [] },
+    });
+    render(
+      <MemoryRouter>
+        <CatalogueView />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Resume");
+
+    const card = screen.getByText("Resume").closest<HTMLElement>(".project-card")!;
+    await user.click(within(card).getByRole("button", { name: "Publish" }));
+    // Mandatory salary expectations are collected before consent.
+    expect(await screen.findByText("Salary expectations")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Salary amount"), "5000");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publish" }));
+
+    await waitFor(() =>
+      expect(client.publish).toHaveBeenCalledWith("p1", { amount: 5000, currency: "USD", rate: "month" }),
+    );
   });
 
   it("filters projects by the search box", async () => {
@@ -156,6 +193,9 @@ describe("CatalogueView", () => {
     // the table row carries the same project actions
     expect(screen.getByRole("button", { name: "PDF" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ZIP" })).toBeInTheDocument();
+    // …and the color-label swatch lives in the rating cell, next to the stars
+    await user.click(screen.getByRole("button", { name: "Add a color label" }));
+    expect(document.querySelector(".color-label-revolver")).not.toBeNull();
   });
 
   it("sorts by title", async () => {
@@ -223,6 +263,89 @@ describe("CatalogueView", () => {
     expect(client.updateProject).toHaveBeenCalledWith("p1", { archived: true });
   });
 
+  it("rates a document by clicking a star (independent of the color label)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.updateProject).mockResolvedValue({ ...active, rating: 4 });
+    render(
+      <MemoryRouter>
+        <CatalogueView />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Resume");
+
+    // Five star buttons per card; the 4th star sets 4/5.
+    const stars = screen.getAllByRole("button", { name: /^Rate/ });
+    await user.click(stars[3]);
+
+    await waitFor(() => expect(client.updateProject).toHaveBeenCalledWith("p1", { rating: 4 }));
+    // The filled stars now reflect the rating (aria-pressed).
+    const after = screen.getAllByRole("button", { name: /^Rate/ });
+    expect(after[0]).toHaveAttribute("aria-pressed", "true");
+    expect(after[4]).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("previews the rating on hover and never silently clears on re-click", async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.updateProject).mockResolvedValue({ ...active, rating: 3 });
+    render(
+      <MemoryRouter>
+        <CatalogueView />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Resume");
+
+    // Unrated: no stars are filled and no clear button exists.
+    let stars = screen.getAllByRole("button", { name: /^Rate/ });
+    expect(stars.every((s) => !s.classList.contains("star-on"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Clear rating" })).not.toBeInTheDocument();
+
+    // Hovering the 3rd star previews 3/5 without committing anything.
+    await user.hover(stars[2]);
+    stars = screen.getAllByRole("button", { name: /^Rate/ });
+    expect(stars[0].classList.contains("star-on")).toBe(true);
+    expect(stars[2].classList.contains("star-on")).toBe(true);
+    expect(stars[3].classList.contains("star-on")).toBe(false);
+    expect(client.updateProject).not.toHaveBeenCalled();
+
+    // Clicking the same star always sets it (never clears).
+    await user.click(stars[2]);
+    await waitFor(() => expect(client.updateProject).toHaveBeenCalledWith("p1", { rating: 3 }));
+
+    // Once rated, the explicit clear button appears and removes the rating.
+    expect(screen.getByRole("button", { name: "Clear rating" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear rating" }));
+    await waitFor(() => expect(client.updateProject).toHaveBeenLastCalledWith("p1", { rating: null }));
+  });
+
+  it("sets the color label from the flower picker and tints the tile", async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.updateProject).mockResolvedValue({ ...active, color: "green" });
+    render(
+      <MemoryRouter>
+        <CatalogueView />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Resume");
+
+    // Open the palette from the footer swatch: the revolver shows the 6
+    // palette colors as chambers around the trigger, plus a no-color chamber.
+    await user.click(screen.getByRole("button", { name: "Add a color label" }));
+    expect(document.querySelector(".color-label-revolver")).not.toBeNull();
+    const petals = screen.getAllByRole("button", {
+      name: /^(red|orange|yellow|green|blue|purple)$/,
+    });
+    expect(petals).toHaveLength(6);
+
+    // Pick green.
+    await user.click(screen.getByRole("button", { name: "green" }));
+
+    await waitFor(() => expect(client.updateProject).toHaveBeenCalledWith("p1", { color: "green" }));
+    // The tile takes the label class (whole-tile tint) and the swatch fills in.
+    const card = (await screen.findByText("Resume")).closest<HTMLElement>(".project-card");
+    expect(card!.className).toContain("label-green");
+    expect(screen.getByRole("button", { name: "Remove color label" })).toBeInTheDocument();
+  });
+
   it("opens the export menu and triggers an export", async () => {
     const user = userEvent.setup();
     render(
@@ -238,7 +361,7 @@ describe("CatalogueView", () => {
     expect(client.exportProject).toHaveBeenCalledWith("p1", "pdf", DEFAULT_PRINT_OPTIONS);
   });
 
-  it("exports with print-optimized settings from the options menu", async () => {
+  it("exports a format; print options live on the preview page, not in the export menu", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -249,19 +372,13 @@ describe("CatalogueView", () => {
     const card = screen.getByText("Resume").closest<HTMLElement>(".project-card")!;
     await user.click(within(card).getByRole("button", { name: /Export/ }));
 
-    // The checkbox + options menu only appear in the export menu.
-    await user.click(screen.getByLabelText("Print optimized"));
-    await user.selectOptions(screen.getByLabelText("Paper"), "letter");
-    await user.selectOptions(screen.getByLabelText("Orientation"), "landscape");
-    await user.selectOptions(screen.getByLabelText("Fit in"), "2");
+    // Print options moved to the preview page — the export menu only lists
+    // formats and applies whatever is saved in the shared module.
+    expect(screen.queryByLabelText("Print optimized")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Paper")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("menuitem", { name: "PDF" }));
-    expect(client.exportProject).toHaveBeenCalledWith("p1", "pdf", {
-      enabled: true,
-      paperSize: "letter",
-      orientation: "landscape",
-      pages: 2,
-    });
+    expect(client.exportProject).toHaveBeenCalledWith("p1", "pdf", expect.objectContaining({ enabled: false }));
   });
 
   it("asks for confirmation before deleting", async () => {
@@ -298,7 +415,7 @@ describe("CatalogueView", () => {
     expect(screen.getByText("Create")).toBeInTheDocument();
   });
 
-  it("selects the next available project after a delete", async () => {
+  it("deletes a project and stays on the catalogue (no navigation)", async () => {
     const user = userEvent.setup();
     const cover = { ...active, id: "p2", name: "Cover Letter", updatedAt: "2026-01-01T00:00:00.000Z" };
     useStore.setState({ projects: [active, cover], archivedProjects: [] });
@@ -334,8 +451,10 @@ describe("CatalogueView", () => {
     });
 
     expect(client.deleteProject).toHaveBeenCalledWith("p1");
-    // The app opens the project that took the deleted one's place.
-    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/project/p2"));
+    // The catalogue stays put — deleting never switches to another document.
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/"));
+    // The deleted tile is gone from the list.
+    expect(screen.queryByText("Resume")).not.toBeInTheDocument();
   });
 
   it("shows the create/import empty state when the last document is deleted", async () => {

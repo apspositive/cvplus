@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ProjectMeta, User } from "@cvgood/shared";
+import type { ProjectMeta, PublishStatus, User } from "@cvgood/shared";
 import SourceControlPanel from "../components/SourceControlPanel";
 import ConfirmDialog from "../components/ConfirmDialog";
 import * as client from "../api/client";
@@ -34,6 +34,7 @@ vi.mock("../api/client", () => ({
   getPublishStatus: vi.fn(),
   publish: vi.fn(),
   unpublish: vi.fn(),
+  autoTag: vi.fn(),
   searchCandidates: vi.fn(),
   getCandidateDetail: vi.fn(),
   getMyNotes: vi.fn(),
@@ -103,7 +104,7 @@ function setProject(overrides: Partial<ProjectMeta> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(client.getPublishStatus).mockResolvedValue({ published: false, publishedAt: null, versionId: null });
+  vi.mocked(client.getPublishStatus).mockResolvedValue({ published: false, publishedAt: null, versionId: null, salary: null, costRating: null, tags: [] });
   vi.mocked(client.getHistory).mockResolvedValue({
     versions: [
       { id: "v2", filePath: "main.md", message: "Polish the CV", authorId: "u1", createdAt: "2026-01-02T00:00:00.000Z", size: 40, parentId: "v1" },
@@ -112,8 +113,8 @@ beforeEach(() => {
   });
 });
 
-describe("SourceControlPanel (git-style, combined with the tree)", () => {
-  it("lists uncommitted changes with status and diff counts; clicking opens the file", async () => {
+describe("SourceControlPanel (git-style history, combined with the tree)", () => {
+  it("lists uncommitted changes with status and diff counts; clicking opens the diff in the editor window", async () => {
     vi.mocked(client.getChanges).mockResolvedValue({
       changes: [
         { path: "main.md", status: "modified", additions: 3, deletions: 1 },
@@ -128,18 +129,72 @@ describe("SourceControlPanel (git-style, combined with the tree)", () => {
       size: 9,
       updatedAt: "2026-01-02T00:00:00.000Z",
     });
+    // HEAD version of main.md (v2 from the history mock).
+    vi.mocked(client.getVersion).mockResolvedValue({
+      version: {
+        id: "v2",
+        filePath: "main.md",
+        content: "# Resume\n\nHello\n",
+        message: "Polish the CV",
+        authorId: "u1",
+        createdAt: "2026-01-02T00:00:00.000Z",
+        size: 40,
+        parentId: "v1",
+      },
+    });
     const user = userEvent.setup();
     render(<SourceControlPanel />);
 
-    expect(await screen.findByText("Source control")).toBeInTheDocument();
+    expect(await screen.findByText("History", { selector: ".explorer-title" })).toBeInTheDocument();
     expect(screen.getByText(/2 changes/)).toBeInTheDocument();
-    expect(screen.getByText("main.md")).toBeInTheDocument();
+    // "main.md" appears in the working-tree changes and in the committed
+    // files list — the changes list renders first.
+    const mains = screen.getAllByText("main.md");
+    expect(mains.length).toBeGreaterThan(0);
     expect(screen.getByText("+3 −1")).toBeInTheDocument();
     expect(screen.getByText("notes.md")).toBeInTheDocument();
     expect(screen.getByText("+5 −0")).toBeInTheDocument();
 
-    await user.click(screen.getByText("main.md"));
-    expect(client.getFile).toHaveBeenCalledWith("p1", "main.md");
+    // Clicking a working-tree change opens a diff (HEAD → working tree) in
+    // the editor window — the store's diff is set with both contents.
+    await user.click(mains[0]);
+    await waitFor(() => {
+      const diff = useStore.getState().diff;
+      expect(diff).not.toBeNull();
+      expect(diff!.filePath).toBe("main.md");
+      expect(diff!.fromLabel).toBe("HEAD #" + "v2".slice(0, 8));
+      expect(diff!.toLabel).toBe("working tree");
+      expect(diff!.from).toContain("Hello");
+      expect(diff!.to).toBe("# Resume\n");
+    });
+  });
+
+  it("opens the imported document instead of a diff for added files", async () => {
+    // notes.md was imported: it is a working-tree change but has no committed
+    // version — nothing to diff against, so the document opens directly.
+    vi.mocked(client.getChanges).mockResolvedValue({
+      changes: [{ path: "notes.md", status: "added", additions: 5, deletions: 0 }],
+    });
+    setProject();
+    vi.mocked(client.getFile).mockResolvedValue({
+      path: "notes.md",
+      name: "notes.md",
+      content: "# Imported\n\nContent.\n",
+      size: 20,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+    });
+    const user = userEvent.setup();
+    render(<SourceControlPanel />);
+    await screen.findByText("History", { selector: ".explorer-title" });
+
+    await user.click(screen.getByText("notes.md"));
+
+    await waitFor(() => {
+      expect(useStore.getState().currentFile?.path).toBe("notes.md");
+      expect(useStore.getState().content).toContain("Imported");
+      // No hollow two-column diff is set.
+      expect(useStore.getState().diff).toBeNull();
+    });
   });
 
   it("shows a clean working tree when there are no changes", async () => {
@@ -163,7 +218,7 @@ describe("SourceControlPanel (git-style, combined with the tree)", () => {
     setProject();
     const user = userEvent.setup();
     render(<SourceControlPanel />);
-    await screen.findByText("main.md");
+    await screen.findAllByText("main.md");
 
     const input = screen.getByLabelText("Commit message");
     await user.type(input, "Fix typo");
@@ -195,11 +250,11 @@ describe("SourceControlPanel (git-style, combined with the tree)", () => {
     await waitFor(() => expect(client.updateProject).toHaveBeenCalledWith("p1", { commitMode: "manual" }));
   });
 
-  it("pushes (publishes) after the consent confirmation, like git push", async () => {
+  it("publishes after salary expectations + consent, like git push", async () => {
     vi.mocked(client.getChanges).mockResolvedValue({ changes: [] });
     vi.mocked(client.publish).mockResolvedValue({
-      status: { published: true, publishedAt: "2026-01-03T00:00:00.000Z", versionId: "v3" },
-      snapshot: { versionId: "v3", publishedAt: "2026-01-03T00:00:00.000Z" },
+      status: { published: true, publishedAt: "2026-01-03T00:00:00.000Z", versionId: "v3", salary: { amount: 4000, currency: "USD", rate: "month" }, costRating: { level: 3, annualized: 48000, annualizedUsd: 48000 }, tags: [] },
+      snapshot: { versionId: "v3", publishedAt: "2026-01-03T00:00:00.000Z", salary: { amount: 4000, currency: "USD", rate: "month" }, costRating: { level: 3, annualized: 48000, annualizedUsd: 48000 }, tags: [] },
     });
     setProject();
     const user = userEvent.setup();
@@ -210,26 +265,163 @@ describe("SourceControlPanel (git-style, combined with the tree)", () => {
       </>,
     );
     await screen.findByText(/Working tree clean/);
-    await user.click(screen.getByRole("button", { name: "Push" }));
-    expect(screen.getByText(/Push \(publish\) makes your CV searchable/)).toBeInTheDocument();
+    // Publish opens the mandatory salary expectations form first.
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Salary expectations")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Salary amount"), "4000");
+    expect(screen.getByText(/≈ 48000 USD \/ year/)).toBeInTheDocument();
+    // The modal's submit is also labeled "Publish" — scope it to the dialog.
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Publish" }));
+    expect(screen.getByText(/makes your CV searchable by HRs/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(client.publish).toHaveBeenCalledWith("p1"));
+    await waitFor(() => expect(client.publish).toHaveBeenCalledWith("p1", { amount: 4000, currency: "USD", rate: "month" }));
   });
 
-  it("shows recent commits inline and opens the full history panel", async () => {
+  it("lists committed files and opens the full history panel", async () => {
     vi.mocked(client.getChanges).mockResolvedValue({ changes: [] });
     setProject();
     const user = userEvent.setup();
     render(<SourceControlPanel />);
     await screen.findByText(/Working tree clean/);
 
+    expect(screen.getByText("Committed files")).toBeInTheDocument();
     expect(screen.getByText("Polish the CV")).toBeInTheDocument();
-    expect(screen.getByText("Recent commits")).toBeInTheDocument();
+    expect(screen.getByText("Initial")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "History" }));
     // The full history modal renders (compare/restore).
     expect(await screen.findByText("Version history")).toBeInTheDocument();
     expect(screen.getAllByText("Initial").length).toBeGreaterThan(0);
+  });
+
+  it("opens the published document (not a diff) when the publish line is selected", async () => {
+    vi.mocked(client.getChanges).mockResolvedValue({ changes: [] });
+    const publishedStatus: PublishStatus = {
+      published: true,
+      publishedAt: "2026-01-02T00:00:00.000Z",
+      versionId: "v2",
+      salary: { amount: 4000, currency: "USD", rate: "month" },
+      costRating: { level: 3, annualized: 48000, annualizedUsd: 48000 },
+      tags: ["resume", "backend"],
+    };
+    // The PublishBar reloads the status on mount — serve the published state.
+    vi.mocked(client.getPublishStatus).mockResolvedValue(publishedStatus);
+    setProject();
+    useStore.setState({ publishStatus: publishedStatus });
+    vi.mocked(client.getVersion).mockImplementation(async (_id, versionId) => ({
+      version: {
+        id: versionId,
+        filePath: "main.md",
+        content: "# Resume\n\nPublished snapshot content\n",
+        message: "Published",
+        authorId: "u1",
+        createdAt: "2026-01-02T00:00:00.000Z",
+        size: 40,
+        parentId: "v1",
+      },
+    }));
+    const user = userEvent.setup();
+    render(<SourceControlPanel />);
+    await screen.findByText("Committed files");
+
+    // The publish line (v2 === publishStatus.versionId) shows the published
+    // document + metadata in the editor window, not the raw source diff.
+    await user.click(screen.getByText("Polish the CV"));
+    await waitFor(() => {
+      const pv = useStore.getState().publishedView;
+      expect(pv).not.toBeNull();
+      expect(pv!.content).toContain("Published snapshot content");
+      expect(pv!.salary).toMatchObject({ amount: 4000, currency: "USD", rate: "month" });
+      // Publish metadata includes the document tags frozen in the snapshot.
+      expect(pv!.tags).toEqual(["resume", "backend"]);
+      expect(useStore.getState().diff).toBeNull();
+    });
+    expect(screen.getByText(/Published document for main.md/)).toBeInTheDocument();
+  });
+
+  it("manages document tags: auto-tag, add and remove (published in the snapshot)", async () => {
+    vi.mocked(client.getChanges).mockResolvedValue({ changes: [] });
+    vi.mocked(client.autoTag).mockResolvedValue({ tags: ["resume", "backend"] });
+    setProject();
+    const user = userEvent.setup();
+    render(<SourceControlPanel />);
+    await screen.findByText(/Working tree clean/);
+
+    // Auto-tag calls the API and updates the project meta in the store.
+    await user.click(screen.getByRole("button", { name: "Auto-tag" }));
+    await waitFor(() => expect(client.autoTag).toHaveBeenCalledWith("p1"));
+    await waitFor(() => {
+      expect(useStore.getState().current?.meta.tags).toEqual(["resume", "backend"]);
+    });
+
+    // Add a tag through the input (PATCH with the merged list).
+    vi.mocked(client.updateProject).mockResolvedValue({
+      ...meta,
+      tags: ["resume", "backend", "fullstack"],
+    });
+    await user.type(screen.getByLabelText("New tag name"), "fullstack");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(client.updateProject).toHaveBeenCalledWith("p1", { tags: ["resume", "backend", "fullstack"] }),
+    );
+
+    // Remove a tag (PATCH without it).
+    await user.click(screen.getByRole("button", { name: "Remove tag backend" }));
+    await waitFor(() =>
+      expect(client.updateProject).toHaveBeenCalledWith("p1", { tags: ["resume", "fullstack"] }),
+    );
+  });
+
+  it("opens the diff of a committed file in the editor window", async () => {
+    vi.mocked(client.getChanges).mockResolvedValue({ changes: [] });
+    vi.mocked(client.getVersion).mockImplementation(async (_id, versionId) => {
+      if (versionId === "v2") {
+        return {
+          version: {
+            id: "v2",
+            filePath: "main.md",
+            content: "# Resume\n\nHello world\n",
+            message: "Polish the CV",
+            authorId: "u1",
+            createdAt: "2026-01-02T00:00:00.000Z",
+            size: 40,
+            parentId: "v1",
+          },
+        };
+      }
+      return {
+        version: {
+          id: "v1",
+          filePath: "main.md",
+          content: "# Resume\n\nHello\n",
+          message: "Initial",
+          authorId: "u1",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          size: 20,
+          parentId: null,
+        },
+      };
+    });
+    setProject();
+    const user = userEvent.setup();
+    render(<SourceControlPanel />);
+    await screen.findByText("Committed files");
+
+    await user.click(screen.getByText("Polish the CV"));
+
+    // Selecting the commit opens the diff (v1 → v2) in the editor window:
+    // the store's diff is set with the parent's content on the left and the
+    // commit's content on the right.
+    await waitFor(() => {
+      const diff = useStore.getState().diff;
+      expect(diff).not.toBeNull();
+      expect(diff!.filePath).toBe("main.md");
+      expect(diff!.fromLabel).toBe("#" + "v1".slice(0, 8));
+      expect(diff!.toLabel).toBe("#" + "v2".slice(0, 8));
+      expect(diff!.from).toContain("Hello");
+      expect(diff!.to).toContain("Hello world");
+    });
   });
 
   it("hides owner controls for non-owners", async () => {
@@ -241,13 +433,14 @@ describe("SourceControlPanel (git-style, combined with the tree)", () => {
     expect(screen.queryByRole("button", { name: "Commit" })).not.toBeInTheDocument();
   });
 
-  it("collapses the panel via the header toggle", async () => {
+  it("renders as its own Explorer view with the status badge in the header", async () => {
     vi.mocked(client.getChanges).mockResolvedValue({ changes: [] });
     setProject();
-    const user = userEvent.setup();
     render(<SourceControlPanel />);
     await screen.findByText(/Working tree clean/);
-    await user.click(screen.getByTitle("Toggle source control"));
-    expect(screen.queryByText(/Working tree clean/)).not.toBeInTheDocument();
+    expect(screen.getByText("History", { selector: ".explorer-title" })).toBeInTheDocument();
+    expect(screen.getByText("clean")).toBeInTheDocument();
+    // No collapse toggle anymore — the Explorer tab switch hides it instead.
+    expect(screen.queryByTitle("Toggle source control")).not.toBeInTheDocument();
   });
 });

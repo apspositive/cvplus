@@ -3,7 +3,8 @@ import multer from "multer";
 import mime from "mime-types";
 import { z } from "zod";
 import type { Request } from "express";
-import type { DocFormat } from "@cvgood/shared";
+import type { DocFormat, DocumentJson, ProjectMeta, SectionNode } from "@cvgood/shared";
+import { CV_TEMPLATE_IDS, DOCUMENT_JSON_TYPE, DOCUMENT_JSON_VERSION, LABEL_COLORS } from "@cvgood/shared";
 import { converterClient } from "../converter";
 import { assertOwner, requireAuth, type AuthUser } from "../auth/middleware";
 import { getCloudStorage } from "../storage/cloud";
@@ -18,6 +19,7 @@ import {
   getProject,
   listFiles,
   listProjects,
+  normalizeTags,
   parseProjectStructure,
   readFile,
   recomputeStats,
@@ -29,6 +31,7 @@ import {
 import { inlineProjectImages, isImageFilename, safeFileName } from "../utils/images";
 import { splitInfo } from "../storage/split";
 import { asyncHandler, HttpError, zodMessage } from "../utils/errors";
+import { logger } from "../utils/logger";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
@@ -42,6 +45,14 @@ const patchSchema = z.object({
   description: z.string().optional(),
   archived: z.boolean().optional(),
   commitMode: z.enum(["auto", "manual"]).optional(),
+  /** Personal star rating 1..5; null clears it. */
+  rating: z.number().int().min(1).max(5).nullable().optional(),
+  /** Color label from the shared palette; null clears it. Independent of the rating. */
+  color: z.enum(LABEL_COLORS).nullable().optional(),
+  /** Manual document tags (auto-generated ones are merged on import/auto-tag). */
+  tags: z.array(z.string().min(1).max(60)).max(50).optional(),
+  /** Switch the main document's working format (converts the main file in place). */
+  format: z.enum(["markdown", "latex", "html"]).optional(),
 });
 const importSchema = z.object({ targetFormat: z.enum(["markdown", "latex", "html", "pdf"]).optional() });
 
@@ -61,6 +72,64 @@ function access(req: Request, user: AuthUser) {
   const meta = getProject(req.params.id);
   assertOwner(meta.ownerId, user, "project");
   return meta;
+}
+
+/** Main-file names by format — keep in sync with `templateMainFile` in storage. */
+const MAIN_FILE_NAME: Record<"markdown" | "latex" | "html", string> = {
+  markdown: "main.md",
+  latex: "main.tex",
+  html: "index.html",
+};
+
+/**
+ * Switch the main document to another working format: the current main file
+ * content is converted (md/latex/html ↔ …) and becomes the new main file
+ * (main.md / main.tex / index.html); the previous representation is replaced.
+ */
+async function switchMainFormat(
+  id: string,
+  from: ProjectMeta,
+  to: "markdown" | "latex" | "html",
+  actorId: string,
+): Promise<void> {
+  if (!from.mainFile) throw new HttpError(400, "Project has no main file");
+  const { content } = readFile(id, from.mainFile);
+  const converted = (await converterClient.convert({ from: from.format, to, content })).content ?? content;
+  const rel = MAIN_FILE_NAME[to];
+  await writeFile(id, rel, converted);
+  const meta = getProject(id);
+  const previousMain = meta.mainFile;
+  meta.mainFile = rel;
+  meta.format = to;
+  meta.updatedAt = new Date().toISOString();
+  saveProjectMeta(meta);
+  // The previous representation was converted, not kept — remove it (it is no
+  // longer the main file, so the plain delete applies).
+  if (previousMain && previousMain !== rel) {
+    try {
+      deleteFile(id, previousMain);
+    } catch (err) {
+      logger.warn(
+        `format switch: could not remove ${previousMain} from project ${id}`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+  await recomputeStats(id);
+  appendVersion({
+    projectId: id,
+    filePath: rel,
+    content: converted,
+    message: `Switched format to ${to}`,
+    authorId: actorId,
+  });
+  appendActivity({
+    actorId,
+    action: "project.format-changed",
+    detail: `${from.format} → ${to}`,
+    projectId: id,
+    projectName: from.name,
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -117,9 +186,13 @@ router.patch(
     const parsed = patchSchema.safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, zodMessage(parsed.error));
     access(req, req.user as AuthUser);
+    const { format: targetFormat, ...patch } = parsed.data;
     const before = getProject(req.params.id);
-    const after = updateProject(req.params.id, parsed.data);
     const actor = (req.user as { id: string }).id;
+    if (targetFormat && targetFormat !== before.format) {
+      await switchMainFormat(req.params.id, before, targetFormat, actor);
+    }
+    const after = updateProject(req.params.id, patch);
     if (before.name !== after.name) {
       appendActivity({
         actorId: actor,
@@ -139,6 +212,32 @@ router.patch(
       });
     }
     res.json(after);
+  }),
+);
+
+/**
+ * Automatic tagging: extract the main document's top keywords and merge them
+ * into the project's tags. Best-effort — the converter being down is not
+ * fatal (returns the current tags).
+ */
+router.post(
+  "/projects/:id/auto-tags",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const meta = access(req, req.user as AuthUser);
+    if (!meta.mainFile) throw new HttpError(400, "Project has no main file");
+    const { content } = readFile(meta.id, meta.mainFile);
+    let tags: string[] = [];
+    try {
+      const result = await converterClient.tags(content);
+      tags = Array.isArray(result.tags) ? result.tags : [];
+    } catch (err) {
+      // best-effort: keep the current tags untouched
+      logger.warn(`auto-tag failed for project ${meta.id}`, err instanceof Error ? err.message : String(err));
+    }
+    const merged = normalizeTags([...(meta.tags ?? []), ...tags]);
+    const fresh = updateProject(meta.id, { tags: merged });
+    res.json({ tags: fresh.tags });
   }),
 );
 
@@ -162,7 +261,7 @@ router.delete(
 );
 
 /* ------------------------------------------------------------------ */
-/* Export (zip / pdf / md / latex / html)                              */
+/* Export (zip / pdf / md / latex / html / json)                        */
 /* ------------------------------------------------------------------ */
 
 const exportHandler = asyncHandler(async (req, res) => {
@@ -174,6 +273,35 @@ const exportHandler = asyncHandler(async (req, res) => {
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="${slugify(meta.name)}.zip"`);
     res.send(buf);
+    return;
+  }
+
+  if (format === "json") {
+    if (!meta.mainFile) throw new HttpError(400, "Project has no main file");
+    const { content } = readFile(meta.id, meta.mainFile);
+    // Best-effort section tree — the converter being down is not fatal.
+    let sections: SectionNode[] = [];
+    try {
+      sections = (await converterClient.parse(content, meta.format)).nodes;
+    } catch (err) {
+      logger.debug("JSON export: section parse failed — omitting the tree", err);
+    }
+    const doc: DocumentJson = {
+      type: DOCUMENT_JSON_TYPE,
+      version: DOCUMENT_JSON_VERSION,
+      name: meta.name,
+      format: meta.format,
+      // Self-contained: local images become data URIs (missing refs get an
+      // inline placeholder), so the snapshot renders anywhere and re-imports
+      // cleanly without the project folder.
+      content: inlineProjectImages(meta.id, content, true),
+      sections,
+      tags: meta.tags ?? [],
+      exportedAt: new Date().toISOString(),
+    };
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${slugify(meta.name)}.json"`);
+    res.send(JSON.stringify(doc, null, 2));
     return;
   }
 
@@ -247,12 +375,44 @@ router.post(
 /* Import (multipart upload)                                           */
 /* ------------------------------------------------------------------ */
 
-function detectSourceFormat(filename: string): "pdf" | "markdown" | "latex" | "html" {
+function detectSourceFormat(filename: string): "pdf" | "markdown" | "latex" | "html" | "json" {
   const ext = (filename || "").toLowerCase().split(".").pop() ?? "";
   if (ext === "pdf") return "pdf";
+  if (ext === "json") return "json";
   if (ext === "tex" || ext === "latex") return "latex";
   if (ext === "html" || ext === "htm") return "html";
   return "markdown";
+}
+
+/**
+ * Parse a CVgood JSON document snapshot (`export?format=json`), or null when
+ * the buffer is not a valid snapshot (not JSON, wrong type, newer version,
+ * unknown format or missing content).
+ */
+function parseDocumentJson(buffer: Buffer): DocumentJson | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(buffer.toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object") return null;
+  const doc = raw as Record<string, unknown>;
+  if (doc.type !== DOCUMENT_JSON_TYPE) return null;
+  if (Number(doc.version ?? 1) > DOCUMENT_JSON_VERSION) return null;
+  if (typeof doc.content !== "string") return null;
+  const format = String(doc.format ?? "markdown");
+  if (!["markdown", "latex", "html"].includes(format)) return null;
+  const tags = Array.isArray(doc.tags) ? doc.tags.filter((t): t is string => typeof t === "string") : undefined;
+  return {
+    type: DOCUMENT_JSON_TYPE,
+    version: Number(doc.version) || DOCUMENT_JSON_VERSION,
+    name: typeof doc.name === "string" && doc.name ? doc.name : "Imported",
+    format: format as DocFormat,
+    content: doc.content,
+    tags,
+    exportedAt: typeof doc.exportedAt === "string" ? doc.exportedAt : new Date().toISOString(),
+  };
 }
 
 function sanitizeBaseName(filename: string): string {
@@ -281,6 +441,12 @@ function buildExportOptions(target: DocFormat, req: Request): Record<string, unk
     : "dark";
   const base: Record<string, unknown> = { theme };
   if (target === "html" || target === "latex") base["standalone"] = true;
+
+  // ?template= selects a popular CV layout (same dropdown as the preview).
+  const template = CV_TEMPLATE_IDS.includes(String(req.query.template) as (typeof CV_TEMPLATE_IDS)[number])
+    ? String(req.query.template)
+    : "";
+  if (template) base["template"] = template;
 
   if (req.query.print === "true") {
     const paper = PAPER_SIZES.includes(String(req.query.paper) as (typeof PAPER_SIZES)[number])
@@ -312,7 +478,8 @@ async function autoTags(content: string): Promise<string[]> {
   try {
     const result = await converterClient.tags(content);
     return Array.isArray(result.tags) ? result.tags : [];
-  } catch {
+  } catch (err) {
+    logger.warn("auto-tag on import failed (converter?) — continuing without tags", err instanceof Error ? err.message : String(err));
     return [];
   }
 }
@@ -323,9 +490,9 @@ function uploadedFiles(req: Request): Express.Multer.File[] {
   return [...(byField["files"] ?? []), ...(byField["file"] ?? [])];
 }
 
-/** Store an uploaded image into the project's `images/` folder. */
+/** Store an uploaded image into the project's `assets/` folder. */
 async function storeAsset(projectId: string, file: Express.Multer.File, actorId: string): Promise<string> {
-  const rel = uniquePath(getProject(projectId), `images/${safeFileName(file.originalname || "image")}`);
+  const rel = uniquePath(getProject(projectId), `assets/${safeFileName(file.originalname || "image")}`);
   await writeFile(projectId, rel, file.buffer);
   appendActivity({ actorId, action: "file.created", detail: rel, projectId, projectName: getProject(projectId).name });
   return rel;
@@ -345,7 +512,7 @@ async function keepOriginal(projectId: string, originalName: string, buffer: Buf
 
 /**
  * Import one or more files. Images are stored as dependency files under
- * `images/` (referenced from documents, included in ZIP exports and inlined
+ * `assets/` (referenced from documents, included in ZIP exports and inlined
  * into HTML/PDF exports); the first non-image file goes through the full
  * import pipeline (PDF extract, conversion, main-file adoption, auto-tags)
  * and any further documents are stored as additional files.
@@ -377,8 +544,18 @@ router.post(
 
       let finalContent: string | Buffer;
       let finalFormat: DocFormat;
+      /* Tags carried by a JSON snapshot (merged instead of re-running auto-tag). */
+      let jsonTags: string[] | undefined;
 
-      if (sourceFormat === "pdf") {
+      if (sourceFormat === "json") {
+        // A CVgood JSON snapshot restores the document as it was exported —
+        // its own format wins over any requested target (round-trip fidelity).
+        const snapshot = parseDocumentJson(doc.buffer);
+        if (!snapshot) throw new HttpError(400, `Not a CVgood JSON document: ${originalName}`);
+        finalContent = snapshot.content;
+        finalFormat = snapshot.format;
+        jsonTags = snapshot.tags ?? [];
+      } else if (sourceFormat === "pdf") {
         // PDFs are always text-extracted first, then turned into structured
         // markdown (heuristic headings) so the CV gets a usable section tree.
         const extracted = await converterClient.extractText({
@@ -442,11 +619,17 @@ router.post(
 
         // Automatic tagging: the top keywords of the imported document become
         // project tags (fail-safe — the converter being down is not fatal).
+        // A JSON snapshot already carries frozen tags — merge those instead.
         if (typeof finalContent === "string") {
-          const tags = await autoTags(finalContent);
-          if (tags.length > 0) {
-            meta.tags = mergeTags(meta.tags ?? [], tags);
+          if (jsonTags && jsonTags.length > 0) {
+            meta.tags = mergeTags(meta.tags ?? [], jsonTags);
             saveProjectMeta(meta);
+          } else {
+            const tags = await autoTags(finalContent);
+            if (tags.length > 0) {
+              meta.tags = mergeTags(meta.tags ?? [], tags);
+              saveProjectMeta(meta);
+            }
           }
         }
 
@@ -476,8 +659,10 @@ router.post(
 
       // Keep the original uploaded bytes as part of the project: PDFs are
       // always preserved (the extraction loses them), and text sources are
-      // kept when a conversion changed the stored content.
-      const originalIsKept = sourceFormat === "pdf" || finalFormat !== sourceFormat || targetFormat === "pdf";
+      // kept when a conversion changed the stored content. JSON snapshots are
+      // containers, not documents — never kept.
+      const originalIsKept =
+        sourceFormat === "pdf" || (sourceFormat !== "json" && (finalFormat !== sourceFormat || targetFormat === "pdf"));
       if (originalIsKept) await keepOriginal(req.params.id, originalName, doc.buffer, me.id);
     }
 

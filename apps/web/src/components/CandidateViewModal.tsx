@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { HrCandidateDetail, HrCandidateItem, HrNote } from "@cvgood/shared";
+import { formatSalary } from "@cvgood/shared";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
+import { t } from "../i18n";
 import {
   addNote,
   convertTo,
@@ -24,7 +26,7 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
       const { notes } = await getMyNotes(projectId);
       setNotes(notes);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to load notes");
+      addToast("error", err instanceof Error ? err.message : t("Failed to load notes"));
     }
   }, [projectId, addToast]);
 
@@ -40,7 +42,7 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
       setText("");
       await reload();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to add note");
+      addToast("error", err instanceof Error ? err.message : t("Failed to add note"));
     } finally {
       setBusy(false);
     }
@@ -51,16 +53,16 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
       await deleteNote(projectId, noteId);
       await reload();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to delete note");
+      addToast("error", err instanceof Error ? err.message : t("Failed to delete note"));
     }
   };
 
   return (
-    <Modal title="Private notes" onClose={onClose}>
+    <Modal title={t("Private notes")} onClose={onClose}>
       <div className="notes-body">
-        <p className="muted">Notes are visible only to you — never to the candidate.</p>
+        <p className="muted">{t("Notes are visible only to you — never to the candidate.")}</p>
         <ul className="notes-list">
-          {notes.length === 0 && <p className="empty-hint">No notes yet.</p>}
+          {notes.length === 0 && <p className="empty-hint">{t("No notes yet.")}</p>}
           {notes.map((n) => (
             <li key={n.id} className="note-item">
               <p className="note-text">{n.text}</p>
@@ -75,10 +77,10 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
           rows={3}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add a private note about this candidate…"
+          placeholder={t("Add a private note about this candidate…")}
         />
         <button className="btn btn-primary" onClick={() => void submit()} disabled={busy || !text.trim()}>
-          Add note
+          {t("Add note")}
         </button>
       </div>
     </Modal>
@@ -114,8 +116,8 @@ export function CandidateViewModal({
           setHtml(converted.content ?? "");
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load CV");
-        addToast("error", err instanceof Error ? err.message : "Failed to load CV");
+        setError(err instanceof Error ? err.message : t("Failed to load CV"));
+        addToast("error", err instanceof Error ? err.message : t("Failed to load CV"));
       }
     })();
   }, [item.projectId, addToast]);
@@ -123,13 +125,23 @@ export function CandidateViewModal({
   return (
     <Modal title={`${item.ownerName} — ${item.title}`} onClose={onClose} wide>
       {error && <p className="error-text">{error}</p>}
-      {!detail && !error && <p className="muted">Loading…</p>}
+      {!detail && !error && <p className="muted">{t("Loading…")}</p>}
       {detail && (
         <>
           <div className="cv-head">
             <span className="cv-headline">{detail.headline || "—"}</span>
             {detail.location && <span className="badge">{detail.location}</span>}
             <span className="badge badge-muted">{detail.format}</span>
+            {detail.salary && (
+              <span className="badge" title={t("Salary expectation attached at publish time")}>
+                {formatSalary(detail.salary)}
+              </span>
+            )}
+            {detail.costRating && (
+              <span className="badge badge-notes" title={t("Internal cost rating — 1 low … 5 high")}>
+                {t("cost {level}/5", { level: detail.costRating.level })}
+              </span>
+            )}
             {detail.skills.length > 0 && (
               <div className="chips">
                 {detail.skills.map((s) => (
@@ -139,17 +151,26 @@ export function CandidateViewModal({
                 ))}
               </div>
             )}
+            {detail.tags.length > 0 && (
+              <div className="chips" title={t("Published document tags")}>
+                {detail.tags.map((tag) => (
+                  <span key={tag} className="chip chip-static tag-chip">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-          {html === null && !error && <p className="muted">Rendering…</p>}
+          {html === null && !error && <p className="muted">{t("Rendering…")}</p>}
           {html !== null && <div className="cv-content" dangerouslySetInnerHTML={{ __html: html }} />}
         </>
       )}
       <div className="modal-actions">
         <button className="btn" onClick={onNotes}>
-          Notes
+          {t("Notes")}
         </button>
         <button className="btn btn-primary" onClick={onMessage}>
-          Message candidate
+          {t("Message candidate")}
         </button>
       </div>
     </Modal>

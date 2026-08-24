@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import PreviewPane, {
+import PreviewPane from "../components/PreviewPane";
+import {
   buildSectionHeadingIndex,
   collectSectionNodes,
   normalizeHeading,
   scrollToSectionHeading,
-} from "../components/PreviewPane";
+} from "../previewNav";
 import { useStore } from "../store/useStore";
 import { setExportOptions } from "../exportOptions";
 import { setPreviewSkin } from "../previewSkin";
+import { setCvTemplate } from "../cvTemplate";
 import type { SectionNode } from "@cvgood/shared";
 import type { ProjectDetail } from "../api/client";
 import * as client from "../api/client";
@@ -428,5 +430,146 @@ describe("PreviewPane export view (linked with export)", () => {
 
     await user.click(screen.getByRole("button", { name: /Export view/ }));
     await waitFor(() => expect(iframe().getAttribute("srcdoc")).toContain('data-preview-skin="sepia"'));
+  });
+});
+
+describe("PreviewPane rulers", () => {
+  it("renders rulers around the document and cycles units on click (persisted)", async () => {
+    const user = userEvent.setup();
+    render(<PreviewPane />);
+
+    // Default unit is cm; the corner label shows it, both strips are present.
+    const corner = screen.getByRole("button", { name: "Ruler units" });
+    expect(corner).toHaveTextContent("cm");
+    expect(document.querySelector(".ruler-h")).not.toBeNull();
+    expect(document.querySelector(".ruler-v")).not.toBeNull();
+
+    // Clicking the corner cycles cm → in → px and persists the choice.
+    await user.click(corner);
+    expect(screen.getByRole("button", { name: "Ruler units" })).toHaveTextContent("in");
+    expect(localStorage.getItem("cvgood.rulerUnit")).toBe("in");
+
+    await user.click(screen.getByRole("button", { name: "Ruler units" }));
+    expect(screen.getByRole("button", { name: "Ruler units" })).toHaveTextContent("px");
+
+    await user.click(screen.getByRole("button", { name: "Ruler units" }));
+    expect(screen.getByRole("button", { name: "Ruler units" })).toHaveTextContent("cm");
+    expect(localStorage.getItem("cvgood.rulerUnit")).toBe("cm");
+  });
+});
+
+describe("PreviewPane page sheet", () => {
+  it("renders the document as a page sheet — min one printing page, scrollable in the frame", () => {
+    render(<PreviewPane />);
+    const src = iframe().getAttribute("srcdoc") ?? "";
+    expect(src).toContain('<style data-preview-page="sheet">');
+    // Print options are off — the sheet defaults to A4 portrait (297 mm ≈ 1123 px).
+    expect(src).toContain("--doc-page-w:794px");
+    expect(src).toContain("--doc-page-h:1123px");
+    // The frame document is viewport-locked (html 100%) and the fallback card
+    // is at least one page tall — real pages are split by the paginator.
+    expect(src).toContain("html{height:100%}");
+    expect(src).toContain("body{min-height:100%");
+    expect(src).toContain(
+      "min-height:calc(var(--doc-page-h) - var(--doc-gap-top) - var(--doc-gap-bottom))",
+    );
+    // Each printable page card is exactly the paper size with the print margin.
+    expect(src).toContain(".preview-sheet{width:var(--doc-page-w);max-width:100%;height:var(--doc-page-h);");
+    expect(src).toContain("--doc-page-pad:45px");
+    // The sheet sits on a desk derived from the paper skin's background.
+    expect(src).toContain("--doc-page-bg:#ffffff");
+    expect(src).toContain("--doc-desk:rgb(230, 230, 230)");
+  });
+
+  it("follows the print paper size when print options are enabled", async () => {
+    await act(async () => {
+      setExportOptions({ enabled: true, paperSize: "letter", orientation: "landscape", pages: 1 });
+    });
+    render(<PreviewPane />);
+    const src = iframe().getAttribute("srcdoc") ?? "";
+    expect(src).toContain("--doc-page-w:1056px");
+    expect(src).toContain("--doc-page-h:816px");
+  });
+
+  it("leaves raw HTML files (no .doc-main) untouched", () => {
+    useStore.setState({ previewHtml: "<!doctype html><html><body><p>my own look</p></body></html>" });
+    render(<PreviewPane />);
+    const src = iframe().getAttribute("srcdoc") ?? "";
+    expect(src).not.toContain("data-preview-page");
+  });
+
+  it("export view sizes the sheet to the exported theme and paper", async () => {
+    const user = userEvent.setup();
+    setPreviewSkin("sepia");
+    setExportOptions({ enabled: true, paperSize: "a5", orientation: "portrait", pages: 1 });
+    vi.mocked(client.convertTo).mockResolvedValue({
+      format: "html",
+      content:
+        '<html><head></head><body><main class="doc-main"><h1>Exported</h1></main></body></html>',
+      warnings: [],
+    });
+    render(<PreviewPane />);
+
+    await user.click(screen.getByRole("button", { name: /Export view/ }));
+    await waitFor(() => expect(iframe().getAttribute("srcdoc")).not.toContain("data-preview-skin"));
+
+    const src = iframe().getAttribute("srcdoc") ?? "";
+    // The sheet is still applied — background follows the exported sepia theme.
+    expect(src).toContain('<style data-preview-page="sheet">');
+    expect(src).toContain("--doc-page-bg:#f4ecd8");
+    expect(src).toContain("--doc-page-w:559px");
+    expect(src).toContain("--doc-page-h:794px");
+  });
+});
+
+describe("PreviewPane CV template", () => {
+  it("offers the template dropdown and re-converts with the chosen template", async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.convertTo).mockResolvedValue({
+      format: "html",
+      content:
+        '<html><head><style>/* CV template: deedy */</style></head><body><main class="doc-main"><h1>Deedy</h1></main></body></html>',
+      warnings: [],
+    });
+    render(<PreviewPane />);
+
+    // The toolbar shows the template picker (default: none).
+    const trigger = screen.getByRole("button", { name: /CV template/ });
+    expect(trigger).toHaveTextContent("Template");
+    await user.click(trigger);
+    expect(screen.getByRole("menuitemradio", { name: /Classic/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: /None — app layout/ })).toBeInTheDocument();
+
+    // Selecting a template persists it and re-converts with it (preview == export).
+    await user.click(screen.getByRole("menuitemradio", { name: /Deedy/ }));
+    expect(localStorage.getItem("cvgood.template")).toBe("deedy");
+    expect(screen.getByRole("button", { name: /CV template/ })).toHaveTextContent("Deedy");
+    await waitFor(() => {
+      expect(client.convertTo).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({ template: "deedy" }),
+        }),
+      );
+    });
+  });
+
+  it("can switch back to no template", async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.convertTo).mockResolvedValue({
+      format: "html",
+      content: "<html><head></head><body><main class=\"doc-main\"><h1>Plain</h1></main></body></html>",
+      warnings: [],
+    });
+    setCvTemplate("serif");
+    render(<PreviewPane />);
+
+    await user.click(screen.getByRole("button", { name: /CV template/ }));
+    await user.click(screen.getByRole("menuitemradio", { name: /None — app layout/ }));
+    expect(localStorage.getItem("cvgood.template")).toBeNull();
+    await waitFor(() => {
+      expect(client.convertTo).toHaveBeenCalledWith(
+        expect.objectContaining({ options: expect.objectContaining({ template: "" }) }),
+      );
+    });
   });
 });

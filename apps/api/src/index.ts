@@ -23,6 +23,7 @@ import sourceControlRouter from "./routes/sourcecontrol";
 import structureRouter from "./routes/structure";
 import versioningRouter from "./routes/versioning";
 import { HttpError, errorMiddleware } from "./utils/errors";
+import { logger } from "./utils/logger";
 
 export function createApp(): Express {
   const app = express();
@@ -30,6 +31,15 @@ export function createApp(): Express {
   app.use(cors(CORS_ORIGINS.length > 0 ? { origin: CORS_ORIGINS, credentials: true } : {}));
   app.use(express.json({ limit: "25mb" }));
   app.use(cookieParser());
+
+  // Request logging: method, path, status and duration.
+  app.use((req, res, next) => {
+    const start = Date.now();
+    res.on("finish", () => {
+      logger.info(`${req.method} ${req.originalUrl} → ${res.statusCode} (${Date.now() - start}ms)`);
+    });
+    next();
+  });
 
   // Mount order matters: health before the greedy "/:id" project routes.
   app.use("/api", healthRouter);
@@ -65,9 +75,17 @@ if (isMain && process.env.NODE_ENV !== "test") {
   const bucketTimer = setInterval(clearStaleBuckets, 60_000);
   bucketTimer.unref();
 
+  // Log anything that escapes the request pipeline so failures are traceable.
+  process.on("unhandledRejection", (reason) => {
+    logger.error("Unhandled promise rejection", reason instanceof Error ? reason : new Error(String(reason)));
+  });
+  process.on("uncaughtException", (err) => {
+    logger.error("Uncaught exception", err);
+  });
+
   app.listen(PORT, () => {
-    console.log(`[api] CVgood API listening on http://127.0.0.1:${PORT}`);
-    console.log(`[api] data dir: ${DATA_DIR}`);
-    console.log(`[api] converter: ${CONVERTER_URL}`);
+    logger.info(`CVgood API listening on http://127.0.0.1:${PORT}`);
+    logger.info(`data dir: ${DATA_DIR}`);
+    logger.info(`converter: ${CONVERTER_URL}`);
   });
 }

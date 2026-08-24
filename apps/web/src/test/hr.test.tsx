@@ -98,6 +98,8 @@ const mockCandidate: HrCandidateItem = {
   words: 42,
   updatedAt: "2026-01-02T00:00:00.000Z",
   publishedAt: "2026-01-03T00:00:00.000Z",
+  salary: { amount: 60000, currency: "EUR", rate: "year" },
+  costRating: { level: 3, annualized: 60000, annualizedUsd: 64800 },
   savedByMe: false,
   notesCount: 0,
 };

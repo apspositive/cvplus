@@ -143,18 +143,32 @@ separate section files under `sections/` (the preamble becomes
 Helper module `src/splitDoc.ts` mirrors the API's split logic on the client
 (`sectionLevel`, `sectionNodesAtLevel`, `pieceForSection`).
 
-### Publish, source control & history (workspace)
+### Publish, history & tags (workspace)
 
-- **SourceControlPanel** (Explorer's third section) — git-style, combined with
-  the document tree: **Push = publish** (consent: freezes the CV as a
-  searchable snapshot; Unpublish withdraws it), an **auto-commit** toggle
-  (`commitMode` in project meta: auto commits saves/section edits/imports on
-  significant changes, manual leaves everything uncommitted), the uncommitted
-  **changes** list (A/M status + ± line counts, click opens the file) and a
-  **commit box** (message + Commit → `POST /commit`, refresh history/changes).
-  Recent commits inline; **History** opens the full panel.
-- **PublishBar** — the same push/unpublish control, rendered inside the
-  Source control panel (`variant="panel"`) or standalone in the top bar.
+- **Explorer tabs** — the left sidebar switches between **Project** (files +
+  sections) and **History** (renamed from "Source control"; includes the tags
+  manager).
+- **SourceControlPanel** (Explorer's History tab) — git-style: **Publish**
+  (consent: freezes the CV as a searchable snapshot; **salary expectations
+  are mandatory** — amount, currency and rate hour/day/month/year, converted
+  to an internal 1..5 **cost rating** HRs see — see
+  [salary-and-cost-rating.md](salary-and-cost-rating.md); Unpublish withdraws
+  it), an
+  **auto-commit** toggle (`commitMode` in project meta: auto commits
+  saves/section edits/imports on significant changes, manual leaves
+  everything uncommitted), the uncommitted **changes** list (A/M status + ±
+  line counts, click opens the file) and a **commit box** (message + Commit
+  → `POST /commit`, refresh history/changes). Branches inline; **History**
+  opens the full panel. Selecting the **publish line** opens the **published
+  document + metadata** in the editor window instead of the source diff.
+- **Tags (in the History panel)** — the document's tags: **Auto-tag**
+  (extract top keywords from the main document), add/remove freely, and the
+  git-style **version tags** (`published-…` etc.) with **Checkout**. The
+  document tags are frozen into the publish snapshot so HRs can find the CV
+  by them.
+- **PublishBar** — the publish/unpublish control (with the salary form),
+  rendered inside the History panel (`variant="panel"`) or standalone in the
+  top bar.
 - **VersionHistoryPanel** — the full **git-style history**: every version has
   a short id, message, file, author, date and size; versions of the same file
   are chained via `parentId`. Per-file history via file-filter chips,
@@ -167,16 +181,47 @@ Helper module `src/splitDoc.ts` mirrors the API's split logic on the client
 
   See [source-control.md](source-control.md) for the full model.
 
-### Export menu & print-optimized download
+### Preview page, print settings & export
 
-- The **Export ▾** menu (workspace + catalogue) offers ZIP / PDF / Markdown /
-  LaTeX / HTML plus the **"Print optimized"** checkbox with a paper size /
-  orientation / target-pages popover (`PrintOptionsMenu`).
-- The print options are **shared** (`src/exportOptions.ts`) between the
-  export menu and the preview's **Export view**, so the preview always shows
-  the exact document that will be downloaded.
-- In the **workspace**, the menu also offers **Preview before exporting…**
-  which switches to the preview tab in export view.
+- The **Preview** page (`PreviewPane`) hosts the **print-optimized options**
+  (`PrintOptionsMenu`): the **Print** button in the preview toolbar opens the
+  paper size / orientation / target-pages popover. Changing them re-renders
+  the preview live (via the shared `src/exportOptions.ts`), and the
+  **Export view** toggle shows exactly the document that will be downloaded.
+- The **Export ▾** menu (workspace + catalogue) offers the formats (ZIP /
+  PDF / Markdown / LaTeX / HTML) plus **🖨 Print**, which renders the document
+  with the same export settings and opens the browser print dialog (hidden
+  same-origin iframe in `src/print.ts`). It still applies the currently saved
+  print settings (`getExportOptions()` at export/print time).
+- The preview toolbar also carries the **CV template** menu and the
+  **Preview style** (page style) menu — no icons, just labels.
+
+### Internationalization (`src/i18n/`)
+
+- Lightweight string-as-key i18n: `t("Save")` looks up the current locale's
+  dictionary; English is the identity, so untranslated keys degrade to
+  English. `{placeholders}` are interpolated via params (`t("Message {name}", { name })`).
+- **11 locales**: en, cs, de, es, fr, it, ru, sr, tr, uk, zh — full key parity
+  enforced by `src/test/i18n.test.ts`. The **Language** menu in the header
+  switches the UI language (persisted in `cvgood.locale`, applied to
+  `<html lang>`); components re-render via `useLocale()`.
+- The store's toasts use `t()` too, so they follow the current locale.
+
+### Error handling & logging (web)
+
+- `src/api/client.ts` — network failures become a friendly
+  "Network error — check your connection" message, non-JSON success bodies
+  and malformed errors are surfaced clearly, and 401s still trigger the
+  session-expired redirect.
+- `src/components/ErrorBoundary.tsx` — catches render-time crashes and shows a
+  recoverable fallback (reload / try again) instead of a blank screen.
+- `src/logger.ts` — a small console logger (`[cvgood] <LEVEL>`) used by the
+  store's best-effort background calls (structure refresh, changes, audit,
+  activity) so silent degradation stays diagnosable without toasting the user.
+- **Optimizations**: `updateMeta` patches the catalogue lists in place instead
+  of refetching on every tag/name/meta change; the Explorer's full-text
+  section search is memoized (`useMemo`) so it only recomputes when the query,
+  document text or structure change.
 
 ### Catalogue (`/`)
 

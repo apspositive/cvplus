@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../i18n";
 import type { ReactNode } from "react";
 
 interface ModalProps {
@@ -75,7 +76,7 @@ export default function Modal({ title, onClose, children, wide = false }: ModalP
       >
         <header className="modal-header">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <button className="icon-btn" onClick={onClose} aria-label={t("Close")}>
             ✕
           </button>
         </header>

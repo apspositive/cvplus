@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import archiver from "archiver";
-import type { CommitMode, DocFormat, FileInfo, ParseResult, ProjectMeta } from "@cvgood/shared";
+import type { CommitMode, DocFormat, FileInfo, LabelColor, ParseResult, ProjectMeta } from "@cvgood/shared";
 import { DATA_DIR } from "../config";
 import { converterClient } from "../converter";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
+import { invalidatePublishedCandidates } from "./published";
 
 export const PROJECTS_DIR = path.join(DATA_DIR, "projects");
 
@@ -70,6 +71,8 @@ export function loadProjectMeta(id: string): ProjectMeta {
       tags: raw.tags ?? [],
       published: raw.published === true,
       publishedAt: raw.publishedAt ?? null,
+      rating: raw.rating ?? null,
+      color: raw.color ?? null,
     };
   } catch {
     throw new HttpError(500, `Corrupt project metadata for ${id}`);
@@ -105,6 +108,8 @@ export function listProjects(archived?: boolean, ownerId?: string): ProjectMeta[
         tags: raw.tags ?? [],
         published: raw.published === true,
         publishedAt: raw.publishedAt ?? null,
+        rating: raw.rating ?? null,
+        color: raw.color ?? null,
       };
       if (ownerId && meta.ownerId !== ownerId) continue;
       if (archived === undefined || meta.archived === archived) out.push(meta);
@@ -177,7 +182,15 @@ export function createProject(input: { name: string; format?: string; ownerId: s
 
 export function updateProject(
   id: string,
-  patch: { name?: string; description?: string; archived?: boolean; commitMode?: CommitMode },
+  patch: {
+    name?: string;
+    description?: string;
+    archived?: boolean;
+    commitMode?: CommitMode;
+    tags?: string[];
+    rating?: number | null;
+    color?: LabelColor | null;
+  },
 ): ProjectMeta {
   const meta = getProject(id);
   if (patch.name !== undefined) {
@@ -188,15 +201,34 @@ export function updateProject(
   if (patch.description !== undefined) meta.description = patch.description;
   if (patch.archived !== undefined) meta.archived = patch.archived;
   if (patch.commitMode !== undefined) meta.commitMode = patch.commitMode;
+  if (patch.tags !== undefined) meta.tags = normalizeTags(patch.tags);
+  if (patch.rating !== undefined) meta.rating = patch.rating;
+  if (patch.color !== undefined) meta.color = patch.color;
   meta.updatedAt = new Date().toISOString();
   saveProjectMeta(meta);
   return meta;
+}
+
+/** Trim, dedupe and drop empty tag strings (case-insensitive dedupe). */
+export function normalizeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.trim();
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+  }
+  return out;
 }
 
 export function deleteProject(id: string): void {
   const dir = projectDir(id);
   if (!fs.existsSync(dir)) throw new HttpError(404, `Project not found: ${id}`);
   fs.rmSync(dir, { recursive: true, force: true });
+  invalidatePublishedCandidates();
 }
 
 export function setMainFile(id: string, relPath: string): ProjectMeta {

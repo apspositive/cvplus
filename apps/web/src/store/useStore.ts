@@ -12,20 +12,28 @@ import type {
   ChatRequest,
   CloudStatus,
   ConversationSummary,
+  CostRating,
+  DocFormat,
   DocVersionSummary,
   FileChange,
   FileInfo,
+  LabelColor,
   Message,
   ParseResult,
   ProfilePatch,
   ProjectMeta,
   PublishStatus,
+  Refs,
+  SalaryExpectation,
   SectionNode,
   User,
 } from "@cvgood/shared";
 import * as client from "../api/client";
 import type { ProjectDetail } from "../api/client";
 import { getPrompts, type AiToolId } from "../aiPrompts";
+import { t } from "../i18n";
+import { logger } from "../logger";
+import { getCvTemplate } from "../cvTemplate";
 import { getExportOptions } from "../exportOptions";
 import { exportTheme, getPreviewSkin } from "../previewSkin";
 import { getResolvedTheme } from "../theme";
@@ -42,6 +50,35 @@ export interface ConfirmState {
 }
 
 export type SaveStatus = "saved" | "saving" | "error";
+
+/** A diff rendered in the editor window (source control → editor). */
+export interface FileDiff {
+  filePath: string;
+  /** Label for the left (older) side, e.g. "#a1b2c3d4" or "(new file)". */
+  fromLabel: string;
+  /** Label for the right (newer) side, e.g. "#e5f6a7b8" or "working tree". */
+  toLabel: string;
+  from: string;
+  to: string;
+}
+
+/** The published document + its metadata — what the editor window shows when
+ *  a publish line is selected (instead of the raw source diff). */
+export interface PublishedView {
+  title: string;
+  format: DocFormat;
+  content: string;
+  versionId: string;
+  publishedAt: string;
+  salary: SalaryExpectation | null;
+  costRating: CostRating | null;
+  /** Document tags frozen in the published snapshot. */
+  tags: string[];
+}
+
+/* Monotonic counter for `historyFocus.seq` — each jump from the history
+   modal gets a fresh id so repeated jumps to the same version re-fire. */
+let historyFocusSeq = 0;
 
 /** Build the "outline" text passed to the AI as document context. */
 function structureOutline(nodes: SectionNode[]): string {
@@ -66,18 +103,36 @@ interface CVgoodStore {
   /* ------------------------------- auth ------------------------------ */
   user: User | null;
   authLoaded: boolean;
+  /** Last failed sign-in/registration message (shown inline on the login page). */
+  authError: string | null;
   login: (email: string, password: string) => Promise<boolean>;
   register: (email: string, password: string, name?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   loadMe: () => Promise<void>;
   updateProfile: (patch: ProfilePatch) => Promise<boolean>;
 
+  /* --------------------------- explorer view -------------------------- */
+  /** Left-panel (Explorer) tab — lifted to the store so the history modal can switch it. */
+  explorerView: "project" | "history";
+  setExplorerView: (view: "project" | "history") => void;
+  /**
+   * Jump target from the version-history modal: switch the left panel to its
+   * History tab and select the given version there (like clicking its row).
+   * `seq` increments per jump so repeated jumps to the same version re-fire.
+   */
+  historyFocus: { projectId: string; versionId: string; seq: number } | null;
+  focusHistoryItem: (projectId: string, versionId: string) => void;
+  clearHistoryFocus: () => void;
+
   /* --------------------------- versioning --------------------------- */
   history: DocVersionSummary[] | null;
   auditEntries: AuditEntry[] | null;
+  refs: Refs | null;
   loadHistory: (projectId: string) => Promise<void>;
+  loadRefs: (projectId: string) => Promise<void>;
   loadAudit: (projectId: string) => Promise<void>;
   restoreVersion: (projectId: string, versionId: string) => Promise<boolean>;
+  checkoutRef: (projectId: string, body: { branch?: string; versionId?: string }) => Promise<boolean>;
 
   /* --------------------- source control (git-style) ------------------ */
   /** Working-tree changes vs the last commit (null = not loaded yet). */
@@ -93,7 +148,7 @@ interface CVgoodStore {
   /* ---------------------------- publishing --------------------------- */
   publishStatus: PublishStatus | null;
   loadPublishStatus: (projectId: string) => Promise<void>;
-  publishProject: (projectId: string) => Promise<boolean>;
+  publishProject: (projectId: string, salary: SalaryExpectation) => Promise<boolean>;
   unpublishProject: (projectId: string) => Promise<boolean>;
 
   /* ----------------------------- messaging --------------------------- */
@@ -105,12 +160,32 @@ interface CVgoodStore {
   startConversation: (recipientId: string, text: string) => Promise<string | null>;
 
   /* ------------------------------ current ------------------------------ */
-  current: ProjectDetail | null;
-  currentLoading: boolean;
+  current: ProjectDetail | null,
+  currentLoading: boolean,
   loadProject: (id: string) => Promise<void>;
-  updateMeta: (id: string, patch: { name?: string; description?: string; archived?: boolean; commitMode?: "auto" | "manual" }) => Promise<void>;
+  updateMeta: (id: string, patch: { name?: string; description?: string; archived?: boolean; commitMode?: "auto" | "manual"; tags?: string[]; rating?: number | null; color?: LabelColor | null }) => Promise<void>;
+  /** Switch the main document's working format (converts the main file in place). */
+  switchFormat: (format: DocFormat) => Promise<boolean>;
   deleteProject: (id: string) => Promise<void>;
   refreshFiles: (renamedToPath?: string) => Promise<void>;
+
+  /* ----------------------------- file diff ----------------------------- */
+  /** Diff shown in the editor window (source control → editor, VS Code style). */
+  diff: FileDiff | null;
+  openDiff: (diff: FileDiff) => void;
+  closeDiff: () => void;
+
+  /* -------------------------- published view --------------------------- */
+  /** The published document + metadata, shown when a publish line is selected. */
+  publishedView: PublishedView | null;
+  openPublishedView: (view: PublishedView) => void;
+  closePublishedView: () => void;
+
+  /* ---------------------------- asset viewer --------------------------- */
+  /** Binary asset (image / original PDF) previewed read-only in the editor. */
+  assetView: { path: string; name: string; size: number } | null;
+  openAsset: (path: string) => void;
+  closeAsset: () => void;
 
   /* ------------------------------ editor ------------------------------- */
   currentFile: FileInfo | null;
@@ -133,13 +208,23 @@ interface CVgoodStore {
   refreshPreview: () => Promise<void>;
 
   /* ------------------------------ sections ----------------------------- */
+  /** Jump target picked in the outline (tree click → editor scrolls there). */
   selectedSectionId: string | null;
+  /** Section under the editor cursor — tracked live for highlight + outline sync. */
+  currentSectionId: string | null;
+  /** True while a section add/rename/delete round-trips to the API. */
+  sectionsBusy: boolean;
   addChildSection: (parentId: string | null, title: string) => Promise<void>;
   renameSection: (id: string, title: string) => Promise<void>;
   deleteSection: (id: string) => Promise<void>;
   selectSection: (id: string | null) => void;
+  setCurrentSection: (id: string | null) => void;
   /** Divide the main document into separate section files (sections/). */
   splitProject: (id: string) => Promise<boolean>;
+
+  /* -------------------------------- tags ------------------------------- */
+  /** Auto-generate tags from the main document and merge them into the meta. */
+  autoTagProject: (projectId: string) => Promise<boolean>;
 
   /* -------------------------------- ai --------------------------------- */
   aiSettings: AiSettingsPublic | null;
@@ -194,7 +279,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       ]);
       set({ projects: active, archivedProjects: archived });
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to load projects");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load projects"));
     } finally {
       set({ projectsLoading: false });
     }
@@ -207,11 +292,11 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     set({ currentLoading: true });
     try {
       const detail = await client.getProject(id);
-      set({ current: detail, previewHtml: null, previewError: null });
+      set({ current: detail, previewHtml: null, previewError: null, diff: null, publishedView: null });
       // The Source control panel needs the working-tree state right away.
       void get().loadChanges(id);
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to load project");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load project"));
     } finally {
       set({ currentLoading: false });
     }
@@ -223,9 +308,17 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       if (cur && cur.meta.id === id) {
         set({ current: { ...cur, meta } });
       }
-      await get().loadProjects();
+      // Patch the catalogue lists in place (no refetch): meta updates are
+      // frequent (e.g. every tag add/remove) and the server already returned
+      // the fresh ProjectMeta. Archived projects move between the two lists.
+      const projects = get().projects.filter((p) => p.id !== id);
+      const archivedProjects = get().archivedProjects.filter((p) => p.id !== id);
+      set({
+        projects: meta.archived ? projects : [...projects, meta],
+        archivedProjects: meta.archived ? [...archivedProjects, meta] : archivedProjects,
+      });
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to update project");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to update project"));
     }
   },
   deleteProject: async (id) => {
@@ -233,37 +326,46 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       await client.deleteProject(id);
       const cur = get().current;
       if (cur && cur.meta.id === id) {
-        set({ current: null, currentFile: null, content: "", dirty: false, saveStatus: "saved" });
+        set({ current: null, currentFile: null, content: "", dirty: false, saveStatus: "saved", diff: null, publishedView: null });
       }
       await get().loadProjects();
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to delete project");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to delete project"));
     }
   },
   refreshFiles: async (renamedToPath) => {
     const cur = get().current;
     if (!cur) return;
-    const detail = await client.getProject(cur.meta.id);
-    const cf = get().currentFile;
-    const effectivePath = renamedToPath && cf ? renamedToPath : cf?.path;
-    const nextFile = effectivePath ? detail.files.find((f) => f.path === effectivePath) : null;
-    set({
-      current: { meta: detail.meta, files: detail.files, structure: detail.structure },
-      previewHtml: null,
-      previewError: null,
-    });
-    if (effectivePath && cf) {
-      if (nextFile) {
-        set({ currentFile: nextFile });
-      } else {
-        await get().openFile(detail.meta.mainFile);
+    try {
+      const detail = await client.getProject(cur.meta.id);
+      const cf = get().currentFile;
+      const effectivePath = renamedToPath && cf ? renamedToPath : cf?.path;
+      const nextFile = effectivePath ? detail.files.find((f) => f.path === effectivePath) : null;
+      set({
+        current: { meta: detail.meta, files: detail.files, structure: detail.structure },
+        previewHtml: null,
+        previewError: null,
+        diff: null,
+        publishedView: null,
+      });
+      if (effectivePath && cf) {
+        if (nextFile) {
+          set({ currentFile: nextFile });
+        } else {
+          await get().openFile(detail.meta.mainFile);
+        }
       }
-    }
     // detail.structure is the main file's outline; the explorer may be showing
     // a different file — refresh it against the open file.
     void get().refreshStructure();
     // File mutations (create/rename/delete) change the working tree.
     void get().loadChanges(cur.meta.id);
+    } catch (err) {
+      // A failed refresh must not reject: callers treat it as a side effect
+      // (e.g. right after an upload), and a stale tree is better than a
+      // misleading "upload failed" toast.
+      logger.warn("file list refresh failed", err);
+    }
   },
 
   /* ------------------------------ editor ------------------------------- */
@@ -277,13 +379,10 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     // Don't discard unsaved edits when switching files.
     if (get().dirty && !(await get().ensureSaved())) return;
     // Images/PDFs are binary reference files (kept in the project, included
-    // in exports) — they can't be edited as text. Images are inserted into
-    // documents with the editor's 🖼 button; originals stay under originals/.
+    // in exports) — they can't be edited as text, so show them read-only in
+    // the editor window (images render; original PDFs show in an iframe).
     if (client.isBinaryPath(path)) {
-      get().addToast(
-        "info",
-        "This is a binary file (image or original PDF) kept in the project and included in exports — it isn't editable text.",
-      );
+      get().openAsset(path);
       return;
     }
     try {
@@ -296,11 +395,15 @@ export const useStore = create<CVgoodStore>((set, get) => ({
         previewHtml: null,
         previewError: null,
         selectedSectionId: null,
+        currentSectionId: null,
+        diff: null,
+        publishedView: null,
+        assetView: null,
       });
       // The outline follows the open file (Overleaf-style File outline).
       void get().refreshStructure();
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to open file");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to open file"));
     }
   },
   setContent: (content) => {
@@ -337,7 +440,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       void get().loadChanges(current.meta.id);
     } catch (err) {
       set({ saveStatus: "error" });
-      get().addToast("error", err instanceof Error ? err.message : "Failed to save file");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to save file"));
     }
     if (pendingSave) {
       pendingSave = false;
@@ -350,8 +453,10 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     try {
       const structure = await client.getStructure(cur.meta.id, get().currentFile?.path);
       if (structure) set({ current: { ...cur, structure } });
-    } catch {
-      // Structure refresh is best-effort — ignore failures.
+    } catch (err) {
+      // Structure refresh is best-effort — never block editing over it, but
+      // keep the failure visible in the console.
+      logger.warn("structure refresh failed", err);
     }
   },
 
@@ -367,40 +472,54 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     set({ previewLoading: true, previewError: null });
     try {
       const from = client.formatOfPath(currentFile.path);
+      // Standalone: the converter returns a full document styled like the
+      // app (current theme), so the preview looks exactly like the export.
+      const options: Record<string, unknown> = {
+        standalone: true,
+        // Export view shows exactly what the export produces — the theme
+        // follows the preview skin (white "paper" by default).
+        theme: get().previewExport ? exportTheme() : getResolvedTheme(),
+        // The selected CV template restyles the layout/typography — the
+        // same template the export applies, so preview == export.
+        template: getCvTemplate(),
+      };
+      // "Color paper" must render on a light surface so the document's
+      // colors are visible — convert it with the color-paper theme (white
+      // page + light-theme accent) instead of the app theme, then the skin
+      // override keeps those colors.
+      if (!get().previewExport && getPreviewSkin() === "color-paper") {
+        options["theme"] = "color-paper";
+      }
+      // "Export view" reuses the exact print settings the export menu edits
+      // (paper size / orientation / target pages) — the preview is linked
+      // to the export, so what you see is what gets downloaded.
+      if (get().previewExport) {
+        const print = getExportOptions();
+        if (print.enabled) {
+          options["print"] = { paperSize: print.paperSize, orientation: print.orientation, pages: print.pages };
+        }
+      }
       let html = content;
       if (from !== "html") {
-        // Standalone: the converter returns a full document styled like the
-        // app (current theme), so the preview looks exactly like the export.
-        const options: Record<string, unknown> = {
-          standalone: true,
-          // Export view shows exactly what the export produces — the theme
-          // follows the preview skin (white "paper" by default).
-          theme: get().previewExport ? exportTheme() : getResolvedTheme(),
-        };
-        // "Color paper" must render on a light surface so the document's
-        // colors are visible — convert it with the color-paper theme (white
-        // page + light-theme accent) instead of the app theme, then the skin
-        // override keeps those colors.
-        if (!get().previewExport && getPreviewSkin() === "color-paper") {
-          options["theme"] = "color-paper";
-        }
-        // "Export view" reuses the exact print settings the export menu edits
-        // (paper size / orientation / target pages) — the preview is linked
-        // to the export, so what you see is what gets downloaded.
-        if (get().previewExport) {
-          const print = getExportOptions();
-          if (print.enabled) {
-            options["print"] = { paperSize: print.paperSize, orientation: print.orientation, pages: print.pages };
-          }
-        }
         const result = await client.convertTo({ from, to: "html", content, options });
         html = result.content ?? "";
+      } else if (!/<html/i.test(content)) {
+        // HTML main files are converted on the fly too: html→html passes the
+        // fragment through and wraps it in the same themed standalone
+        // document as markdown/latex. Complete documents (their own <head>/
+        // styles) are left untouched.
+        const result = await client.convertTo({ from: "html", to: "html", content, options });
+        html = result.content ?? content;
       }
-      // Local image references (images/x.png) are served from the raw file
-      // endpoint so the preview iframe can render them.
-      html = client.rewriteImageSrcs(html, current.meta.id);
+      // Local image references (assets/x.png) are served from the raw file
+      // endpoint so the preview iframe can render them; references to files
+      // that aren't in the project become an inline placeholder instead of a
+      // 404 request (see rewriteImageSrcs).
+      html = client.rewriteImageSrcs(html, current.meta.id, new Set(current.files.map((f) => f.path)));
       set({ previewHtml: html });
     } catch (err) {
+      // Shown in the preview pane, but also keep a console trail for debugging.
+      logger.warn("preview render failed", err);
       set({ previewError: err instanceof Error ? err.message : "Preview failed" });
     } finally {
       set({ previewLoading: false });
@@ -409,10 +528,43 @@ export const useStore = create<CVgoodStore>((set, get) => ({
 
   /* ------------------------------ sections ----------------------------- */
   selectedSectionId: null,
+  currentSectionId: null,
+  /* True while a section add/rename/delete round-trips to the API — the
+     Explorer shows a spinner and disables the section row actions. */
+  sectionsBusy: false,
+
+  /* ----------------------------- file diff ----------------------------- */
+  diff: null,
+  openDiff: (diff) => set({ diff, assetView: null, publishedView: null }),
+  closeDiff: () => set({ diff: null }),
+
+  /* -------------------------- published view --------------------------- */
+  publishedView: null,
+  openPublishedView: (view) => set({ publishedView: view, diff: null, assetView: null }),
+  closePublishedView: () => set({ publishedView: null }),
+
+  /* ---------------------------- asset viewer --------------------------- */
+  assetView: null,
+  openAsset: (path) => {
+    const cur = get().current;
+    if (!cur) return;
+    const file = cur.files.find((f) => f.path === path);
+    if (!file) return;
+    // Viewing an asset is transient — the open text document stays as-is.
+    set({
+      assetView: { path: file.path, name: file.name, size: file.size },
+      diff: null,
+      publishedView: null,
+      selectedSectionId: null,
+      currentSectionId: null,
+    });
+  },
+  closeAsset: () => set({ assetView: null }),
   addChildSection: async (parentId, title) => {
     const cur = get().current;
     if (!cur) return;
     if (!(await get().ensureSaved())) return;
+    set({ sectionsBusy: true });
     try {
       const res = await client.applySections(
         cur.meta.id,
@@ -420,16 +572,19 @@ export const useStore = create<CVgoodStore>((set, get) => ({
         get().currentFile?.path,
       );
       await applyStructureResponse(get, set, res);
-      get().addToast("success", "Section added");
+      get().addToast("success", t("Section added"));
       void get().loadChanges(cur.meta.id);
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to add section");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to add section"));
+    } finally {
+      set({ sectionsBusy: false });
     }
   },
   renameSection: async (id, title) => {
     const cur = get().current;
     if (!cur) return;
     if (!(await get().ensureSaved())) return;
+    set({ sectionsBusy: true });
     try {
       const res = await client.applySections(
         cur.meta.id,
@@ -437,16 +592,19 @@ export const useStore = create<CVgoodStore>((set, get) => ({
         get().currentFile?.path,
       );
       await applyStructureResponse(get, set, res);
-      get().addToast("success", "Section renamed");
+      get().addToast("success", t("Section renamed"));
       void get().loadChanges(cur.meta.id);
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to rename section");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to rename section"));
+    } finally {
+      set({ sectionsBusy: false });
     }
   },
   deleteSection: async (id) => {
     const cur = get().current;
     if (!cur) return;
     if (!(await get().ensureSaved())) return;
+    set({ sectionsBusy: true });
     try {
       const res = await client.applySections(
         cur.meta.id,
@@ -454,14 +612,20 @@ export const useStore = create<CVgoodStore>((set, get) => ({
         get().currentFile?.path,
       );
       await applyStructureResponse(get, set, res);
-      set({ selectedSectionId: null });
-      get().addToast("success", "Section deleted");
+      set({ selectedSectionId: null, currentSectionId: null });
+      get().addToast("success", t("Section deleted"));
       void get().loadChanges(cur.meta.id);
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to delete section");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to delete section"));
+    } finally {
+      set({ sectionsBusy: false });
     }
   },
-  selectSection: (id) => set({ selectedSectionId: id }),
+  selectSection: (id) =>
+    // Selecting a section means "show me the document": leave the asset
+    // viewer / diff / published view and return to the editor window.
+    set({ selectedSectionId: id, assetView: null, diff: null, publishedView: null }),
+  setCurrentSection: (id) => set({ currentSectionId: id }),
   splitProject: async (id) => {
     try {
       const detail = await client.splitDocument(id);
@@ -472,11 +636,48 @@ export const useStore = create<CVgoodStore>((set, get) => ({
         "success",
         detail.split
           ? `Document divided into ${detail.split.pieces.length} section file(s) in ${detail.split.folder}/`
-          : "Document split",
+          : t("Document split"),
       );
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to split document");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to split document"));
+      return false;
+    }
+  },
+  switchFormat: async (format) => {
+    const cur = get().current;
+    if (!cur || cur.meta.format === format) return true;
+    // Never convert over unsaved edits — flush them first.
+    if (get().dirty && !(await get().ensureSaved())) return false;
+    try {
+      await client.updateProject(cur.meta.id, { format });
+      await get().loadProject(cur.meta.id);
+      const st = get();
+      if (st.current) await st.openFile(st.current.meta.mainFile);
+      get().addToast("success", t("Switched to {format}", { format }));
+      return true;
+    } catch (err) {
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to switch format"));
+      return false;
+    }
+  },
+
+  /* -------------------------------- tags ------------------------------- */
+  autoTagProject: async (projectId) => {
+    try {
+      const { tags } = await client.autoTag(projectId);
+      const cur = get().current;
+      if (cur && cur.meta.id === projectId) {
+        set({ current: { ...cur, meta: { ...cur.meta, tags } } });
+      }
+      await get().loadProjects();
+      get().addToast(
+        "success",
+        tags.length > 0 ? t("Auto-tagged: {tags}", { tags: tags.join(", ") }) : t("No new tags found"),
+      );
+      return true;
+    } catch (err) {
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to auto-tag"));
       return false;
     }
   },
@@ -490,16 +691,16 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       const settings = await client.getAiProviders();
       set({ aiSettings: settings });
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to load AI settings");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load AI settings"));
     }
   },
   saveAiSettings: async (settings) => {
     try {
       const updated = await client.putAiSettings(settings);
       set({ aiSettings: updated });
-      get().addToast("success", "AI settings saved");
+      get().addToast("success", t("AI settings saved"));
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to save AI settings");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to save AI settings"));
     }
   },
   sendMessage: async (text) => {
@@ -583,8 +784,8 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     const result = lastAssistantContent(get);
     const cf = get().currentFile;
     if (!result || !cf) {
-      if (!result) get().addToast("info", "Nothing to save yet — ask the assistant first.");
-      else get().addToast("info", "Open a document to save the result as a version.");
+      if (!result) get().addToast("info", t("Nothing to save yet — ask the assistant first."));
+      else get().addToast("info", t("Open a document to save the result as a version."));
       return false;
     }
     try {
@@ -592,17 +793,17 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       // through the normal save path adds it as a new, restorable version.
       set({ content: result, dirty: true });
       await get().saveFile();
-      get().addToast("success", "Saved as a new version — see History.");
+      get().addToast("success", t("Saved as a new version — see History."));
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to save the result as a version");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to save the result as a version"));
       return false;
     }
   },
   newDocumentFromResult: async (name) => {
     const result = lastAssistantContent(get);
     if (!result) {
-      get().addToast("info", "Nothing to create yet — ask the assistant first.");
+      get().addToast("info", t("Nothing to create yet — ask the assistant first."));
       return null;
     }
     try {
@@ -614,7 +815,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       get().addToast("success", `Created "${meta.name}" from the AI result.`);
       return meta;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to create the document");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to create the document"));
       return null;
     }
   },
@@ -626,7 +827,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       const status = await client.getCloudStatus();
       set({ cloudStatus: status });
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to load cloud status");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load cloud status"));
     }
   },
   cloudPush: async (projectId) => {
@@ -635,7 +836,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       get().addToast("success", `Pushed to cloud: ${key}`);
       await get().loadCloudStatus();
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to push to cloud");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to push to cloud"));
     }
   },
   cloudPull: async (key) => {
@@ -646,7 +847,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       await get().loadCloudStatus();
       return meta;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to pull from cloud");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to pull from cloud"));
       return null;
     }
   },
@@ -654,33 +855,39 @@ export const useStore = create<CVgoodStore>((set, get) => ({
   /* ------------------------------- auth --------------------------------- */
   user: null,
   authLoaded: false,
+  authError: null,
   login: async (email, password) => {
+    set({ authError: null });
     try {
       const { user } = await client.login({ email, password });
       set({ user, authLoaded: true });
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Login failed");
-      set({ authLoaded: true });
+      const message = err instanceof Error ? err.message : t("Login failed");
+      get().addToast("error", message);
+      set({ authLoaded: true, authError: message });
       return false;
     }
   },
   register: async (email, password, name) => {
+    set({ authError: null });
     try {
       const { user } = await client.register({ email, password, name });
       set({ user, authLoaded: true });
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Registration failed");
-      set({ authLoaded: true });
+      const message = err instanceof Error ? err.message : t("Registration failed");
+      get().addToast("error", message);
+      set({ authLoaded: true, authError: message });
       return false;
     }
   },
   logout: async () => {
     try {
       await client.logout();
-    } catch {
+    } catch (err) {
       // the server session may already be gone — local logout still applies
+      logger.debug("server logout failed — continuing with local logout", err);
     }
     set({ user: null, conversations: [], thread: null });
   },
@@ -688,7 +895,9 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     try {
       const { user } = await client.getMe();
       set({ user, authLoaded: true });
-    } catch {
+    } catch (err) {
+      // Any failure (network, expired session, server down) degrades to guest.
+      logger.debug("session restore failed — treating as guest", err);
       set({ user: null, authLoaded: true });
     }
   },
@@ -699,28 +908,50 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       get().addToast("success", "Profile updated");
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to update profile");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to update profile"));
       return false;
     }
   },
 
+  /* --------------------------- explorer view -------------------------- */
+  explorerView: "project",
+  setExplorerView: (explorerView) => set({ explorerView }),
+  historyFocus: null,
+  focusHistoryItem: (projectId, versionId) =>
+    set({ explorerView: "history", historyFocus: { projectId, versionId, seq: ++historyFocusSeq } }),
+  clearHistoryFocus: () => set({ historyFocus: null }),
+
   /* --------------------------- versioning --------------------------- */
   history: null,
   auditEntries: null,
+  refs: null,
   loadHistory: async (projectId) => {
+    // Never send an undefined id — that would 404 as `/projects/undefined/…`.
+    if (!projectId) return;
     try {
       const { versions } = await client.getHistory(projectId);
       set({ history: versions });
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to load history");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load history"));
+    }
+  },
+  loadRefs: async (projectId) => {
+    if (!projectId) return;
+    try {
+      const { refs } = await client.getRefs(projectId);
+      set({ refs });
+    } catch (err) {
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load refs"));
     }
   },
   loadAudit: async (projectId) => {
+    if (!projectId) return;
     try {
       const { entries } = await client.getAudit(projectId);
       set({ auditEntries: entries });
-    } catch {
+    } catch (err) {
       // audit is best-effort
+      logger.debug("audit load failed", err);
     }
   },
   /* Global activity feed (git-reflog view) — best-effort, never blocks UI. */
@@ -729,8 +960,9 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     try {
       const { entries } = await client.getActivity();
       set({ activity: entries });
-    } catch {
+    } catch (err) {
       // activity is best-effort
+      logger.debug("activity load failed", err);
     }
   },
   restoreVersion: async (projectId, versionId) => {
@@ -747,10 +979,26 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       void get().refreshStructure();
       await get().loadHistory(projectId);
       void get().loadChanges(projectId);
-      get().addToast("success", "Version restored");
+      void get().loadRefs(projectId);
+      get().addToast("success", t("Version restored"));
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to restore version");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to restore version"));
+      return false;
+    }
+  },
+  checkoutRef: async (projectId, body) => {
+    try {
+      const res = await client.checkoutRef(projectId, body);
+      // After checkout, reload project state and refs
+      await get().loadProject(projectId);
+      await get().loadHistory(projectId);
+      void get().loadChanges(projectId);
+      await get().loadRefs(projectId);
+      get().addToast("success", t("Checked out"));
+      return true;
+    } catch (err) {
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to checkout"));
       return false;
     }
   },
@@ -762,9 +1010,10 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     try {
       const res = await client.getChanges(projectId);
       set({ changes: res.changes });
-    } catch {
+    } catch (err) {
       // Best-effort — the Source control panel degrades to "no changes".
       // Never surface a toast here: this runs on every save.
+      logger.debug("loadChanges failed (degrading to clean tree)", err);
       set({ changes: [] });
     }
   },
@@ -773,14 +1022,14 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       const res = await client.commitChanges(projectId, message, files);
       get().addToast(
         "success",
-        `Committed ${res.committed.length} file${res.committed.length === 1 ? "" : "s"} — "${res.message}"`,
+        t("Committed {count} file(s) — \"{message}\"", { count: res.committed.length, message: res.message }),
       );
       await get().loadHistory(projectId);
       await get().loadChanges(projectId);
       void get().loadAudit(projectId);
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to commit changes");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to commit changes"));
       return false;
     }
   },
@@ -788,23 +1037,25 @@ export const useStore = create<CVgoodStore>((set, get) => ({
   /* ----------------------------- publishing ----------------------------- */
   publishStatus: null,
   loadPublishStatus: async (projectId) => {
+    if (!projectId) return;
     try {
       const status = await client.getPublishStatus(projectId);
       set({ publishStatus: status });
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to load publish status");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load publish status"));
     }
   },
-  publishProject: async (projectId) => {
+  publishProject: async (projectId, salary) => {
     try {
-      await client.publish(projectId);
+      await client.publish(projectId, salary);
       await get().loadPublishStatus(projectId);
       await get().loadHistory(projectId); // a publish is a version too
       void get().loadChanges(projectId);
-      get().addToast("success", "Published — your CV is now searchable by HRs");
+      await get().loadProjects(); // the catalogue tile flips to Published
+      get().addToast("success", t("Published — your CV is now searchable by HRs"));
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to publish");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to publish"));
       return false;
     }
   },
@@ -812,10 +1063,11 @@ export const useStore = create<CVgoodStore>((set, get) => ({
     try {
       await client.unpublish(projectId);
       await get().loadPublishStatus(projectId);
-      get().addToast("success", "Unpublished — removed from HR search");
+      await get().loadProjects(); // the catalogue tile flips back to Private
+      get().addToast("success", t("Unpublished — removed from HR search"));
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to unpublish");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to unpublish"));
       return false;
     }
   },
@@ -828,7 +1080,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       const { conversations } = await client.getConversations();
       set({ conversations });
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to load conversations");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to load conversations"));
     }
   },
   openThread: async (conversationId) => {
@@ -837,7 +1089,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       set({ thread });
       await get().loadConversations();
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to open conversation");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to open conversation"));
     }
   },
   sendReplyMessage: async (conversationId, text) => {
@@ -846,7 +1098,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       await get().openThread(conversationId);
       return true;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to send message");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to send message"));
       return false;
     }
   },
@@ -856,7 +1108,7 @@ export const useStore = create<CVgoodStore>((set, get) => ({
       await get().loadConversations();
       return conversationId;
     } catch (err) {
-      get().addToast("error", err instanceof Error ? err.message : "Failed to start conversation");
+      get().addToast("error", err instanceof Error ? err.message : t("Failed to start conversation"));
       return null;
     }
   },

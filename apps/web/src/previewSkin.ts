@@ -19,12 +19,12 @@ import { getResolvedTheme } from "./theme";
 
 export type PreviewSkin = "auto" | "paper" | "sepia" | "dark" | "color-paper";
 
-export const PREVIEW_SKIN_OPTIONS: readonly { value: PreviewSkin; label: string; icon: string }[] = [
-  { value: "auto", label: "Follow app theme", icon: "◐" },
-  { value: "paper", label: "Paper", icon: "▢" },
-  { value: "color-paper", label: "Color paper", icon: "🖍" },
-  { value: "sepia", label: "Sepia", icon: "📜" },
-  { value: "dark", label: "Dark", icon: "☾" },
+export const PREVIEW_SKIN_OPTIONS: readonly { value: PreviewSkin; label: string }[] = [
+  { value: "auto", label: "Follow app theme" },
+  { value: "paper", label: "Paper" },
+  { value: "color-paper", label: "Color paper" },
+  { value: "sepia", label: "Sepia" },
+  { value: "dark", label: "Dark" },
 ];
 
 interface SkinPalette {

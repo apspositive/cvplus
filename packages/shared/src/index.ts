@@ -6,6 +6,8 @@
 
 export type DocFormat = "latex" | "markdown" | "html" | "pdf";
 
+import type { CostRating, SalaryExpectation } from "./salary";
+
 export type SectionKind =
   | "root"
   | "preamble"
@@ -51,6 +53,36 @@ export interface ParseResult {
   nodes: SectionNode[];
   stats: ProjectStats;
   warnings: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/* JSON document snapshot (import / export as JSON)                     */
+/* ------------------------------------------------------------------ */
+
+/** Marker in a JSON export that identifies it as a CVgood document snapshot. */
+export const DOCUMENT_JSON_TYPE = "cvgood-document" as const;
+/** Bump on breaking changes to the snapshot shape (imports reject newer versions). */
+export const DOCUMENT_JSON_VERSION = 1 as const;
+
+/**
+ * The JSON snapshot produced by `GET /projects/:id/export?format=json` and
+ * accepted back by the import route. A self-contained copy of the document:
+ * content, format, best-effort section tree and the tags frozen at export
+ * time. Local image references are inlined as data URIs on export, so the
+ * snapshot renders (and round-trips) without the project folder.
+ */
+export interface DocumentJson {
+  type: typeof DOCUMENT_JSON_TYPE;
+  version: number;
+  /** Project name at export time (informational — imports don't rename). */
+  name: string;
+  format: DocFormat;
+  content: string;
+  /** Best-effort section tree; re-derived from `content` on import. */
+  sections?: SectionNode[];
+  /** Project tags frozen at export time (merged on import). */
+  tags?: string[];
+  exportedAt: string;
 }
 
 export interface FileInfo {
@@ -105,12 +137,26 @@ export interface ProjectMeta {
    *   from the Source control panel.
    */
   commitMode?: CommitMode;
+  /**
+   * Personal star rating (1..5; null = unrated). Independent from `color` —
+   * shown as gold stars in the catalogue.
+   */
+  rating?: number | null;
+  /**
+   * User-picked color label (independent of the star rating). The catalogue
+   * tints the whole tile with it. null = no label.
+   */
+  color?: LabelColor | null;
   createdAt: string;
   updatedAt: string;
   stats: ProjectStats | null;
 }
 
 export type CommitMode = "auto" | "manual";
+
+/** The color-label palette (6 basic colors; a null color = no label). */
+export const LABEL_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"] as const;
+export type LabelColor = (typeof LABEL_COLORS)[number];
 
 /* ------------------------------------------------------------------ */
 /* Users, auth & social                                                 */
@@ -173,6 +219,43 @@ export interface PrintOptions {
   pages: number;
 }
 
+/* ------------------------------------------------------------------ */
+/* CV templates                                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Popular CV template styles (Overleaf-style) selectable in the preview /
+ * export. Each template restyles the converted document's layout and
+ * typography; the preview skin still controls the color scheme. The empty
+ * string means "no template — the app's own layout".
+ */
+export type CvTemplateId =
+  | "classic"
+  | "deedy"
+  | "altacv"
+  | "fancy"
+  | "academic"
+  | "twocolumn"
+  | "engineering"
+  | "minimal"
+  | "serif"
+  | "creative";
+
+export const CV_TEMPLATE_IDS: readonly CvTemplateId[] = [
+  "classic",
+  "deedy",
+  "altacv",
+  "fancy",
+  "academic",
+  "twocolumn",
+  "engineering",
+  "minimal",
+  "serif",
+  "creative",
+];
+
+export type CvTemplate = CvTemplateId | "";
+
 export interface ProfilePatch {
   name?: string;
   headline?: string;
@@ -180,6 +263,28 @@ export interface ProfilePatch {
   location?: string;
   tags?: string[];
   bio?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Git-style refs (branches & tags)                                     */
+/* ------------------------------------------------------------------ */
+
+/** One git-style tag: a named pointer to a version. */
+export interface TagInfo {
+  versionId: string;
+  createdAt: string;
+  authorId: string;
+  message?: string;
+}
+
+/** All refs of a project: the head branch, branches and tags. */
+export interface Refs {
+  /** The checked-out branch name (default "main"). */
+  head: string;
+  /** Branch name → version id the branch points at. */
+  branches: Record<string, string>;
+  /** Tag name → tag info (target version + metadata). */
+  tags: Record<string, TagInfo>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -251,14 +356,17 @@ export type ActivityAction =
   | "project.imported"
   | "project.published"
   | "project.unpublished"
+  | "project.format-changed"
   | "file.saved"
   | "file.created"
+  | "file.edited"
   | "file.renamed"
   | "file.deleted"
   | "section.changed"
   | "version.committed"
   | "document.split"
   | "version.restored"
+  | "version.checked-out"
   | "cloud.pushed";
 
 /**
@@ -282,6 +390,12 @@ export interface PublishStatus {
   published: boolean;
   publishedAt: string | null;
   versionId: string | null;
+  /** Salary expectation attached at publish time (mandatory). */
+  salary: SalaryExpectation | null;
+  /** Internal 1..5 cost rating derived from the salary expectation. */
+  costRating: CostRating | null;
+  /** Document tags (auto-generated + manual) frozen at publish time. */
+  tags: string[];
 }
 
 export interface AuditEntry {
@@ -309,6 +423,10 @@ export interface HrCandidateItem {
   words: number;
   updatedAt: string;
   publishedAt: string;
+  /** Salary expectation the candidate attached when publishing. */
+  salary: SalaryExpectation | null;
+  /** Internal cost rating (1 = low … 5 = high) used by HR to compare. */
+  costRating: CostRating | null;
   /** Whether this HR has saved the candidate to their shortlist. */
   savedByMe: boolean;
   /** Number of notes this HR wrote on this CV. */
@@ -500,3 +618,18 @@ export const FORMAT_EXTENSIONS: Record<DocFormat, string> = {
 
 export { diffLines, splitLines } from "./diff";
 export type { DiffLine, DiffLineType } from "./diff";
+
+/* ------------------------------------------------------------------ */
+/* Salary expectations & internal cost rating                            */
+/* ------------------------------------------------------------------ */
+
+export {
+  SALARY_RATES,
+  CURRENCIES,
+  WORK_DAYS_PER_YEAR,
+  WORK_HOURS_PER_YEAR,
+  annualizeSalary,
+  costRating,
+  formatSalary,
+} from "./salary";
+export type { SalaryRate, SalaryExpectation, CostRating } from "./salary";

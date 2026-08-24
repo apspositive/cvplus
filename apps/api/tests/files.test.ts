@@ -117,4 +117,38 @@ describe("files API", () => {
     await request(app).put(`/api/projects/${p.id}/files/ok.txt`).send({ content: "x" }).expect(200);
     await request(app).get(`/api/projects/${p.id}/files/ok.txt`).expect(200);
   });
+
+  it("overwriting an image records a version and restores the previous bytes", async () => {
+    const p = await makeProject();
+    // Upload an image asset (any bytes — the name decides the type).
+    const uploaded = await request(app)
+      .post(`/api/projects/${p.id}/files/upload`)
+      .attach("file", Buffer.from("original-bytes"), "photo.png")
+      .expect(201);
+    expect(uploaded.body.file.path).toBe("assets/photo.png");
+
+    // Edit it in place — same path, new bytes.
+    const edited = Buffer.from("edited-bytes-v2");
+    await request(app)
+      .post(`/api/projects/${p.id}/files/assets/photo.png/overwrite`)
+      .attach("file", edited, "photo.png")
+      .expect(200);
+
+    // The edit is versioned like a document save.
+    const history = await request(app).get(`/api/projects/${p.id}/history`).expect(200);
+    const imgVersions = history.body.versions.filter((v: { filePath: string }) => v.filePath === "assets/photo.png");
+    expect(imgVersions).toHaveLength(1);
+    expect(imgVersions[0].message).toBe("Edited photo.png");
+    expect(imgVersions[0].size).toBe(edited.byteLength);
+    const versionId = imgVersions[0].id as string;
+
+    // The stored version payload is the edited bytes as base64.
+    const full = await request(app).get(`/api/projects/${p.id}/history/${versionId}`).expect(200);
+    expect(full.body.version.content).toBe(edited.toString("base64"));
+
+    // Restoring it decodes the bytes back into the file.
+    await request(app).post(`/api/projects/${p.id}/history/${versionId}/restore`).expect(200);
+    const raw = await request(app).get(`/api/projects/${p.id}/files/assets/photo.png/raw`).expect(200);
+    expect(Buffer.from(raw.body).equals(edited)).toBe(true);
+  });
 });

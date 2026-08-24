@@ -3,10 +3,11 @@
  * preview to the export.
  *
  * The "Print optimized" settings (paper size, orientation, target pages) are
- * edited in the export menu (`PrintOptionsMenu`) and used both for the actual
- * download and for the preview's "Export view" mode, so what you see in the
- * preview is exactly what gets exported. Persists in localStorage
- * (`cvgood.export`), following the `theme.ts` / `previewSkin.ts` pattern.
+ * edited on the preview page (`PrintOptionsMenu` in `PreviewPane`) and used
+ * both for the actual export/print and for the preview's "Export view" mode,
+ * so what you see in the preview is exactly what gets exported. Persists in
+ * localStorage (`cvgood.export`), following the `theme.ts` / `previewSkin.ts`
+ * pattern.
  */
 
 import { useEffect, useReducer } from "react";

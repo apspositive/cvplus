@@ -1,11 +1,11 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import type { FileInfo, PublishStatus } from "@cvgood/shared";
+import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import type { FileInfo, PublishStatus, SalaryExpectation, SalaryRate } from "@cvgood/shared";
 import * as api from "../../../lib/api";
 import { useSession } from "../../../lib/session";
-import { Button, Card, ConfirmModal, EmptyState, Spinner } from "../../../lib/ui";
+import { Button, Card, EmptyState, Field, Spinner } from "../../../lib/ui";
 import { colors, spacing } from "../../../lib/theme";
 
 export default function ProjectScreen() {
@@ -16,6 +16,11 @@ export default function ProjectScreen() {
   const [detail, setDetail] = useState<api.ProjectDetail | null>(null);
   const [publish, setPublish] = useState<PublishStatus | null>(null);
   const [confirmPublish, setConfirmPublish] = useState<null | "publish" | "unpublish">(null);
+  const [salary, setSalary] = useState<{ amount: string; currency: string; rate: SalaryRate }>({
+    amount: "",
+    currency: "USD",
+    rate: "month",
+  });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -34,10 +39,22 @@ export default function ProjectScreen() {
     void load();
   }, [load]);
 
+  const salaryValue = Number(salary.amount);
+  const salaryValid = Number.isFinite(salaryValue) && salaryValue > 0;
+
   const doPublishAction = async () => {
     if (!publish) return;
-    if (confirmPublish === "publish") await api.publishProject(id);
-    else await api.unpublishProject(id);
+    if (confirmPublish === "publish") {
+      if (!salaryValid) return;
+      const expectation: SalaryExpectation = {
+        amount: salaryValue,
+        currency: salary.currency.trim().toUpperCase() || "USD",
+        rate: salary.rate,
+      };
+      await api.publishProject(id, expectation);
+    } else {
+      await api.unpublishProject(id);
+    }
     setConfirmPublish(null);
     void load();
   };
@@ -102,18 +119,65 @@ export default function ProjectScreen() {
       )}
 
       {confirmPublish && (
-        <ConfirmModal
-          title={confirmPublish === "publish" ? "Publish CV" : "Unpublish CV"}
-          message={
-            confirmPublish === "publish"
-              ? "Your CV becomes searchable by HRs and the current version is frozen as the public snapshot. Continue?"
-              : "Your CV is removed from HR search immediately. Your documents stay untouched."
-          }
-          confirmLabel={confirmPublish === "publish" ? "Publish" : "Unpublish"}
-          danger={confirmPublish === "unpublish"}
-          onConfirm={() => void doPublishAction()}
-          onCancel={() => setConfirmPublish(null)}
-        />
+        <Modal transparent animationType="fade" visible onRequestClose={() => setConfirmPublish(null)}>
+          <View style={styles.overlay}>
+            <View style={styles.dialog}>
+              {confirmPublish === "unpublish" ? (
+                <>
+                  <Text style={styles.dialogTitle}>Unpublish CV</Text>
+                  <Text style={styles.dialogMessage}>
+                    Your CV is removed from HR search immediately. Your documents stay untouched.
+                  </Text>
+                  <View style={styles.dialogActions}>
+                    <Button title="Cancel" onPress={() => setConfirmPublish(null)} style={{ flex: 1 }} />
+                    <Button title="Unpublish" variant="danger" onPress={() => void doPublishAction()} style={{ flex: 1 }} />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.dialogTitle}>Publish CV</Text>
+                  <Text style={styles.dialogMessage}>
+                    Your CV becomes searchable by HRs and the current version is frozen as the public snapshot.
+                    Salary expectations are required — HRs see them and the derived internal cost rating.
+                  </Text>
+                  <Field
+                    label="Salary amount"
+                    value={salary.amount}
+                    placeholder="e.g. 4000"
+                    keyboardType="numeric"
+                    onChangeText={(v) => setSalary({ ...salary, amount: v })}
+                  />
+                  <Field
+                    label="Currency"
+                    value={salary.currency}
+                    placeholder="USD"
+                    autoCapitalize="characters"
+                    onChangeText={(v) => setSalary({ ...salary, currency: v })}
+                  />
+                  <Field
+                    label="Rate (hour / day / month / year)"
+                    value={salary.rate}
+                    placeholder="month"
+                    autoCapitalize="none"
+                    onChangeText={(v) =>
+                      setSalary({ ...salary, rate: ["hour", "day", "month", "year"].includes(v) ? (v as SalaryRate) : salary.rate })
+                    }
+                  />
+                  <View style={styles.dialogActions}>
+                    <Button title="Cancel" onPress={() => setConfirmPublish(null)} style={{ flex: 1 }} />
+                    <Button
+                      title="Publish"
+                      variant="primary"
+                      disabled={!salaryValid}
+                      onPress={() => void doPublishAction()}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                </>
+              )}
+            </View>
+          </View>
+        </Modal>
       )}
     </View>
   );
@@ -138,6 +202,11 @@ const styles = StyleSheet.create({
   hint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: spacing.xs },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.s, marginBottom: spacing.l },
   sectionTitle: { color: colors.text, fontWeight: "700", marginBottom: spacing.s },
+  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", padding: spacing.l },
+  dialog: { backgroundColor: colors.panel, borderRadius: 12, padding: spacing.l, gap: spacing.s },
+  dialogTitle: { color: colors.text, fontSize: 18, fontWeight: "800" },
+  dialogMessage: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  dialogActions: { flexDirection: "row", gap: spacing.s, marginTop: spacing.s },
   fileRow: {
     flexDirection: "row",
     alignItems: "center",

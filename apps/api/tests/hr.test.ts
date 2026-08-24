@@ -27,13 +27,15 @@ describe("HR API — search, notes, shortlist", () => {
     await cand1.agent.patch("/api/me").send({ headline: "Backend dev", skills: ["TypeScript", "Go"], location: "Berlin", tags: ["backend"] }).expect(200);
     const p1 = (await cand1.agent.post("/api/projects").send({ name: "Alice CV" }).expect(201)).body as ProjectMeta;
     await cand1.agent.put(`/api/projects/${p1.id}/files/main.md`).send({ content: "# Alice\n\nGo microservices expert.\n" }).expect(200);
-    await cand1.agent.post(`/api/projects/${p1.id}/publish`).expect(200);
+    await cand1.agent.patch(`/api/projects/${p1.id}`).send({ tags: ["backend", "golang"] }).expect(200);
+    await cand1.agent.post(`/api/projects/${p1.id}/publish`).send({ salary: { amount: 60000, currency: "EUR", rate: "year" } }).expect(200);
 
     const cand2 = await registerUser(app, { email: "c2@cvgood.dev", password: "password123", name: "Bob" });
     await cand2.agent.patch("/api/me").send({ headline: "Frontend dev", skills: ["React"], location: "Lisbon", tags: ["frontend"] }).expect(200);
     const p2 = (await cand2.agent.post("/api/projects").send({ name: "Bob CV" }).expect(201)).body as ProjectMeta;
     await cand2.agent.put(`/api/projects/${p2.id}/files/main.md`).send({ content: "# Bob\n\nReact UI specialist.\n" }).expect(200);
-    await cand2.agent.post(`/api/projects/${p2.id}/publish`).expect(200);
+    await cand2.agent.patch(`/api/projects/${p2.id}`).send({ tags: ["frontend"] }).expect(200);
+    await cand2.agent.post(`/api/projects/${p2.id}/publish`).send({ salary: { amount: 50, currency: "USD", rate: "hour" } }).expect(200);
   });
 
   it("lists all published candidates with profile fields (no PII)", async () => {
@@ -42,6 +44,10 @@ describe("HR API — search, notes, shortlist", () => {
     const alice = res.body.items.find((i: HrCandidateItem) => i.ownerName === "Alice");
     expect(alice.skills).toContain("TypeScript");
     expect(alice.location).toBe("Berlin");
+    expect(alice.salary).toMatchObject({ amount: 60000, currency: "EUR", rate: "year" });
+    expect(alice.costRating.level).toBeGreaterThanOrEqual(1);
+    // `tags` come from the published snapshot (document tags frozen at publish).
+    expect(alice.tags).toContain("backend");
     expect(alice).not.toHaveProperty("email");
     expect(alice).not.toHaveProperty("content"); // search items never carry the full CV
   });

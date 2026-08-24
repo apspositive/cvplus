@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { HrCandidateItem } from "@cvgood/shared";
+import { formatSalary } from "@cvgood/shared";
 import * as api from "../../lib/api";
 import { Button, Card, EmptyState, Spinner } from "../../lib/ui";
 import { colors, spacing } from "../../lib/theme";
@@ -70,6 +71,11 @@ export default function SearchScreen() {
                 <Text style={styles.meta}>
                   {item.location || "—"} · {item.format} · {item.words} words
                 </Text>
+                {item.salary || item.costRating ? (
+                  <Text style={styles.cost}>
+                    {item.salary ? `${formatSalary(item.salary)} · ` : ""}cost {item.costRating?.level ?? "?"}/5
+                  </Text>
+                ) : null}
                 {item.skills.length > 0 && <Text style={styles.skills}>{item.skills.slice(0, 6).join(" · ")}</Text>}
               </Pressable>
               <View style={styles.actions}>
@@ -103,6 +109,7 @@ const styles = StyleSheet.create({
   saved: { color: "#e0b450", fontSize: 12 },
   headline: { color: colors.muted, fontSize: 13, marginTop: spacing.xs },
   meta: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
+  cost: { color: colors.accent, fontSize: 12, fontWeight: "600", marginTop: spacing.xs },
   skills: { color: colors.accent, fontSize: 12, marginTop: spacing.xs },
   actions: { flexDirection: "row", gap: spacing.s, marginTop: spacing.m },
 });

@@ -38,6 +38,54 @@ class PointerEventStub extends MouseEvent {
 
 window.PointerEvent = PointerEventStub as unknown as typeof PointerEvent;
 
+/**
+ * jsdom has no layout, so DOM geometry APIs are missing or useless — but
+ * CodeMirror's measure cycle calls them (e.g. for widget decorations) and
+ * crashes when they are absent, which stalls view updates. Provide empty
+ * results so measurements complete harmlessly.
+ */
+function emptyRect() {
+  return {
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    toJSON: () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }),
+  };
+}
+function emptyRectList() {
+  return {
+    length: 0,
+    item: () => null,
+    [Symbol.iterator]: function* () {
+      /* empty */
+    },
+  };
+}
+
+const rangeProto = window.Range ? window.Range.prototype : null;
+if (rangeProto) {
+  if (typeof (rangeProto as { getClientRects?: unknown }).getClientRects !== "function") {
+    (rangeProto as { getClientRects: () => unknown }).getClientRects = () => emptyRectList();
+  }
+  if (typeof (rangeProto as { getBoundingClientRect?: unknown }).getBoundingClientRect !== "function") {
+    (rangeProto as { getBoundingClientRect: () => unknown }).getBoundingClientRect = () => emptyRect();
+  }
+}
+const textProto = window.Text ? window.Text.prototype : null;
+if (textProto) {
+  if (typeof (textProto as unknown as { getClientRects?: unknown }).getClientRects !== "function") {
+    (textProto as unknown as { getClientRects: () => unknown }).getClientRects = () => emptyRectList();
+  }
+  if (typeof (textProto as unknown as { getBoundingClientRect?: unknown }).getBoundingClientRect !== "function") {
+    (textProto as unknown as { getBoundingClientRect: () => unknown }).getBoundingClientRect = () => emptyRect();
+  }
+}
+
 beforeAll(() => {
   window.matchMedia = mockMatchMedia();
 });

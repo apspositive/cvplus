@@ -24,6 +24,53 @@ def test_markdown_to_latex():
     assert "\\href{http://example.com}{link}" in latex
 
 
+def test_autolink_phones_emails_urls():
+    html = fallback.markdown_to_html(
+        "Call +1 (234) 567-890, mail a@b.dev, see https://example.com/x and www.site.org.\n"
+    )
+    assert '<a href="tel:+1234567890" class="autolink autolink-phone">📞 +1 (234) 567-890</a>' in html
+    assert '<a href="mailto:a@b.dev" class="autolink autolink-email">✉️ a@b.dev</a>' in html
+    assert '<a href="https://example.com/x" class="autolink autolink-url">🌐 example.com/x</a>' in html
+    assert '<a href="https://www.site.org" class="autolink autolink-url">🌐 site.org</a>' in html
+    # Trailing sentence punctuation stays outside the link.
+    assert '<a href="https://www.site.org" class="autolink autolink-url">🌐 site.org</a>.' in html
+
+
+def test_autolink_social_and_git():
+    html = fallback.markdown_to_html(
+        "github.com/ada, gitlab.com/ada, linkedin.com/in/ada, t.me/ada, git clone git@github.com:ada/repo.git\n"
+    )
+    assert '<a href="https://github.com/ada" class="autolink autolink-git">🐙 github.com/ada</a>' in html
+    assert '<a href="https://gitlab.com/ada" class="autolink autolink-git">🦊 gitlab.com/ada</a>' in html
+    assert '<a href="https://linkedin.com/in/ada" class="autolink autolink-social">💼 linkedin.com/in/ada</a>' in html
+    assert '<a href="https://t.me/ada" class="autolink autolink-social">✈️ t.me/ada</a>' in html
+    # SSH git clones map to their https page.
+    assert '<a href="https://github.com/ada/repo" class="autolink autolink-git">🌿 git@github.com:ada/repo.git</a>' in html
+
+
+def test_autolink_addresses():
+    html = fallback.markdown_to_html("221B Baker Street, London\n\n12 Main St, Springfield\n")
+    assert 'class="autolink autolink-address"' in html
+    assert "google.com/maps/search" in html
+    assert "221B%20Baker%20Street" in html
+    assert "12%20Main%20St" in html
+
+
+def test_autolink_skips_code_and_existing_links():
+    html = fallback.markdown_to_html(
+        "Code: `https://example.com` and [explicit](https://example.com).\n"
+    )
+    assert '<code>https://example.com</code>' in html
+    assert '<a href="https://example.com">explicit</a>' in html
+    assert html.count('class="autolink') == 0
+
+
+def test_autolink_ignores_dates():
+    html = fallback.markdown_to_html("2024-01-02 and 12/25/2024 and 31.12.2024\n")
+    assert "tel:" not in html
+    assert 'class="autolink' not in html
+
+
 def test_markdown_to_latex_escapes_specials():
     latex = fallback.markdown_to_latex("a & b % c _ d\n")
     assert "a \\& b \\% c \\_ d" in latex
@@ -58,6 +105,63 @@ def test_markdown_to_html_via_library():
     html = fallback.markdown_to_html("# T\n\nsome text\n")
     assert "<h1>T</h1>" in html
     assert "<p>some text</p>" in html
+
+
+def test_markdown_image_with_sizing_attributes():
+    """Local images can be sized with pandoc-style `{width=…}` attributes."""
+    html = fallback.markdown_to_html("![Photo](assets/photo.png){width=300}")
+    assert '<img alt="Photo" src="assets/photo.png" width="300px" />' in html
+    # Percent and shorthand keys work; plain images are left alone.
+    html2 = fallback.markdown_to_html("![A](assets/a.png){width=30%,height=200}")
+    assert 'width="30%"' in html2 and 'height="200px"' in html2
+    assert fallback.markdown_to_html("![A](assets/a.png)") == '<p><img alt="A" src="assets/a.png" /></p>'
+
+
+def test_markdown_to_latex_image_sizing():
+    latex = fallback.markdown_to_latex("![Photo](assets/photo.png){width=300}\n")
+    assert "\\includegraphics[width=300px]{assets/photo.png}" in latex
+    # Plain images keep the bare includegraphics.
+    latex2 = fallback.markdown_to_latex("![A](assets/a.png)\n")
+    assert "\\includegraphics{assets/a.png}" in latex2
+
+
+def test_markdown_image_with_title_and_size():
+    html = fallback.markdown_to_html('![A](assets/a.png "a title"){w=120}')
+    assert '<img alt="A" src="assets/a.png" width="120px" />' in html
+    assert "a title" not in html
+
+
+def test_markdown_image_alignment():
+    html = fallback.markdown_to_html("![A](assets/a.png){align=center}")
+    assert 'style="display:block;margin-left:auto;margin-right:auto"' in html
+    right = fallback.markdown_to_html("![A](assets/a.png){width=40%,align=right}")
+    assert 'width="40%"' in right
+    assert 'style="display:block;margin-left:auto;margin-right:0"' in right
+    # Unknown align values are ignored (no style emitted).
+    plain = fallback.markdown_to_html("![A](assets/a.png){align=sideways}")
+    assert "style=" not in plain
+
+
+def test_markdown_to_latex_image_alignment_centers():
+    latex = fallback.markdown_to_latex("![A](assets/a.png){align=center}\n")
+    assert "\\begin{center}\\includegraphics{assets/a.png}\\end{center}" in latex
+    # Non-center alignment falls back to a plain includegraphics.
+    right = fallback.markdown_to_latex("![A](assets/a.png){align=right}\n")
+    assert "\\begin{center}" not in right
+    assert "\\includegraphics{assets/a.png}" in right
+
+
+def test_markdown_paragraph_formatting():
+    html = fallback.markdown_to_html(
+        "**Bold** and *italic* and `code` and [a link](http://example.com) and ~~nope~~.\n"
+    )
+    assert "<strong>Bold</strong>" in html
+    assert "<em>italic</em>" in html
+    assert "<code>code</code>" in html
+    assert '<a href="http://example.com">a link</a>' in html
+    # Raw HTML in paragraphs passes through (python-markdown keeps it).
+    aligned = fallback.markdown_to_html('<p align="center">Centered paragraph</p>')
+    assert '<p align="center">Centered paragraph</p>' in aligned
 
 
 def test_wrap_document_html_embeds_styles_and_title():
@@ -202,6 +306,47 @@ def test_color_paper_theme_keeps_the_documents_colors():
     assert _pdf_palette("neon") is _pdf_palette("dark")  # unknown → dark
 
 
+def test_document_css_cv_templates_are_embedded():
+    """Every popular CV template ships its own stylesheet, appended last so it
+    wins ties against the base document CSS."""
+    assert len(fallback.TEMPLATE_IDS) >= 10
+    for tid in sorted(fallback.TEMPLATE_IDS):
+        css = fallback.document_css("paper", template=tid)
+        assert "/* CV template: %s */" % tid in css
+        assert css.index("/* CV template: %s */" % tid) > css.index(".doc-main")
+
+    # A template restyles the document: hides the app chrome, restyles the name.
+    deedy = fallback.document_css("paper", template="deedy")
+    assert ".doc-header{display:none}" in deedy
+    assert "column-count:2" in deedy
+    classic = fallback.document_css("paper", template="classic")
+    assert ".doc-main{max-width:820px" in classic
+
+
+def test_document_css_unknown_template_is_ignored():
+    plain = fallback.document_css("dark")
+    assert "CV template:" not in plain
+    assert fallback.document_css("dark", template="nope") == plain
+
+
+def test_wrap_document_html_cv_template():
+    doc = fallback.wrap_document_html("<h1>Ada Lovelace</h1>", template="deedy")
+    assert "/* CV template: deedy */" in doc
+    assert "column-count:2" in doc
+    assert ".doc-header{display:none}" in doc
+
+
+def test_wrap_document_html_cv_template_with_print_options():
+    doc = fallback.wrap_document_html(
+        "<h1>Ada</h1>",
+        template="minimal",
+        print_={"paperSize": "a4", "orientation": "portrait", "pages": 1},
+    )
+    assert "@page{size:A4 portrait;margin:12mm}" in doc
+    assert "/* CV template: minimal */" in doc
+    assert "font-weight:300" in doc  # minimal's light name
+
+
 def test_wrap_document_latex_passthrough_for_full_documents():
     full = "\\documentclass{article}\n\\begin{document}\nx\n\\end{document}\n"
     assert fallback.wrap_document_latex(full) == full
@@ -273,6 +418,60 @@ def test_to_html_routing():
     assert "<h1>" in fallback.to_html("# T\n", "markdown")
     assert fallback.to_html("<b>x</b>", "html") == "<b>x</b>"
     assert "<h2>" in fallback.to_html("\\section{X}\n", "latex")
+
+
+def test_pdf_embeds_data_uri_images():
+    """Images referenced in the document are embedded in the PDF (the API
+    inlines project assets as data URIs before generation)."""
+    import base64
+    import io
+
+    import pypdf
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    md = (
+        "# CV\n\n![Headshot](data:image/png;base64,%s){width=120,align=center}\n\n"
+        "## Experience\n\n- notes\n" % base64.b64encode(png).decode()
+    )
+    pdf, _ = generate_pdf(md, "markdown")
+    reader = pypdf.PdfReader(io.BytesIO(pdf))
+    assert len(list(reader.pages[0].images)) >= 1
+
+
+def test_pdf_template_layout_applies():
+    """CV templates shape the PDF (reportlab) layout too — e.g. Deedy's
+    all-caps centered name — and still embed images."""
+    import base64
+    import io
+
+    import pypdf
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    md = (
+        "# Ada Lovelace\n\n![Headshot](data:image/png;base64,%s)\n\n## Experience\n\n- notes\n"
+        % base64.b64encode(png).decode()
+    )
+    pdf, _ = generate_pdf(md, "markdown", template="deedy")
+    reader = pypdf.PdfReader(io.BytesIO(pdf))
+    text = "\n".join((p.extract_text() or "") for p in reader.pages)
+    assert "ADA LOVELACE" in text  # Deedy uppercases the name
+    assert len(list(reader.pages[0].images)) >= 1
+    # Without a template the name keeps its case.
+    plain, _ = generate_pdf(md, "markdown")
+    plain_text = "\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(plain)).pages)
+    assert "Ada Lovelace" in plain_text
+
+
+def test_wrap_document_latex_includes_graphicx():
+    """LaTeX exports include the graphics package so \includegraphics (images)
+    compiles."""
+    for theme in ("dark", "light", "paper", "sepia", "color-paper"):
+        doc = fallback.wrap_document_latex("x", theme=theme)
+        assert "\\usepackage{graphicx}" in doc
 
 
 def test_latex_escape():

@@ -90,9 +90,8 @@ See [security-and-collaboration.md](security-and-collaboration.md).
   restore/delete across all projects, newest first. Regular users see their own
   events; admins see the whole system. Stored in `data/activity.jsonl`, so it
   survives project deletion (the per-project audit log does not).
-- `GET /api/projects/:id/publish-status` → `PublishStatus`.
-- `POST /api/projects/:id/publish` → **push**: snapshot current main file;
-  `{ status, snapshot }`. Only published snapshots are visible to HRs.
+- `GET /api/projects/:id/publish-status` → `PublishStatus` (includes `salary` and the derived `costRating`).
+- `POST /api/projects/:id/publish` → **publish**: body `{ salary: { amount, currency, rate: "hour"|"day"|"month"|"year" } }` — **salary expectations are mandatory** (400 without them); snapshot the current main file; `{ status, snapshot }`. The salary is annualized into an internal 1..5 **cost rating** (in `packages/shared/src/salary.ts`) that HRs see in search; the snapshot **freezes the project's document tags** (`PublishStatus.tags` / `snapshot.tags`). Only published snapshots are visible to HRs.
 - `POST /api/projects/:id/unpublish` → `{ status }`.
 
 All of these are owner/admin only (activity is scoped per user). Restores and
@@ -104,8 +103,13 @@ shared `diffLines` util (`packages/shared/src/diff.ts`).
 
 - `GET /api/hr/candidates` — search published CVs.
   Query params: `q`, `format`, `skills` (comma), `location`, `tags` (comma),
-  `sort=recent|name|relevance`, `page`, `pageSize`. → `HrSearchResult`.
-- `GET /api/hr/candidates/:projectId` → `HrCandidateDetail` (published snapshot + profile).
+  `sort=recent|name|relevance`, `page`, `pageSize`. → `HrSearchResult`;
+  each `HrCandidateItem` carries `salary` (the candidate's expectation),
+  `costRating` (`{ level: 1..5, annualized, annualizedUsd }`) and `tags`
+  (the **document tags frozen in the published snapshot** — the `tags`
+  filter matches those).
+- `GET /api/hr/candidates/:projectId` → `HrCandidateDetail` (published
+  snapshot + profile + `salary`/`costRating`).
 - `GET /api/hr/notes?projectId=` → the caller's own notes.
 - `POST /api/hr/notes { projectId, text }`, `DELETE /api/hr/notes/:noteId?projectId=`.
 - `GET /api/hr/saved`, `POST /api/hr/saved { projectId }`, `DELETE /api/hr/saved/:projectId`.
@@ -114,8 +118,10 @@ shared `diffLines` util (`packages/shared/src/diff.ts`).
 - `GET /api/messages/conversations`, `GET /api/messages/:conversationId`,
   `POST /api/messages/:conversationId { text }`.
 
-Search never returns emails or live file content — only the published snapshot
-and curated profile fields. Notes are private per HR.
+Search never returns emails or live file content — only the published snapshot,
+curated profile fields and the salary expectation attached at publish time
+(see [salary-and-cost-rating.md](salary-and-cost-rating.md)). Notes are private
+per HR.
 
 ## Node.js API — endpoints
 
@@ -132,10 +138,11 @@ Base URL: `http://127.0.0.1:4000`. Prefix everything with `/api`.
 | GET | `/api/projects?archived=false` | list of `ProjectMeta` (sort by `updatedAt` desc). `?archived=true` lists archived ones. |
 | POST | `/api/projects` | body `{ name, format?: "markdown"\|"latex"\|"html" }`. Creates project **with a template main file** (`main.md` / `main.tex` / `index.html`) and returns the full `ProjectMeta`. |
 | GET | `/api/projects/:id` | `{ meta: ProjectMeta, files: FileInfo[], structure: ParseResult, split?: SplitInfo }`. `structure` is the parse of the `mainFile`; `split` is present when the document is divided into section pieces. |
-| PATCH | `/api/projects/:id` | body `{ name?, description?, archived?, commitMode? }` → returns updated `ProjectMeta`. `commitMode` is `"auto"` (default; significant changes are committed automatically) or `"manual"` (only explicit commits create history). |
+| PATCH | `/api/projects/:id` | body `{ name?, description?, archived?, commitMode?, tags? }` → returns updated `ProjectMeta`. `commitMode` is `"auto"` (default; significant changes are committed automatically) or `"manual"` (only explicit commits create history). `tags` **replaces** the document tags (trimmed + deduped). |
+| POST | `/api/projects/:id/auto-tags` | extracts the main document's top keywords and merges them into `meta.tags`. Best-effort (converter down → keeps current tags). → `{ tags }`. |
 | DELETE | `/api/projects/:id` | deletes the project directory. Returns `{ ok: true }`. |
-| GET | `/api/projects/:id/export?format=zip` | downloads a ZIP of the whole project (`files/` + `project.json`). `Content-Disposition: attachment`. `?format=pdf\|md\|latex\|html` exports **only the main file** converted to that format (pdf → binary, others → text). **HTML/PDF exports inline local images as data URIs** so the exported document renders them without the project folder; md/latex keep relative references (dependencies travel with the ZIP). |
-| POST | `/api/projects/:id/import` | `multipart/form-data`: field `files` (or legacy `file`) with one or more files, optional field `targetFormat` (`markdown` default, `latex`, `html`, `pdf`). **Images are stored as dependency files under `images/`**; the first document (PDF is always text-extracted first) drives main-file adoption / conversion / auto-tags, further documents are stored alongside. **The original uploaded file is kept as part of the project under `originals/`** (always for PDFs, and for text sources when a conversion changed the content). When the import adopts the main file, the **untouched creation template (`main.md` placeholder) is removed**; an edited main file is kept. Returns updated project detail. |
+| GET | `/api/projects/:id/export?format=zip` | downloads a ZIP of the whole project (`files/` + `project.json`). `Content-Disposition: attachment`. `?format=pdf\|md\|latex\|html` exports **only the main file** converted to that format (pdf → binary, others → text). **HTML/PDF exports inline local images as data URIs** so the exported document renders them without the project folder; md/latex keep relative references (dependencies travel with the ZIP). `?format=json` downloads a **self-contained `cvgood-document` snapshot** (`DocumentJson`): main-file `content` (local images inlined as data URIs, missing refs as a placeholder), `format`, best-effort `sections`, the project `tags`, and `name`/`exportedAt`. |
+| POST | `/api/projects/:id/import` | `multipart/form-data`: field `files` (or legacy `file`) with one or more files, optional field `targetFormat` (`markdown` default, `latex`, `html`, `pdf`). **Images are stored as dependency files under `assets/`**; the first document (PDF is always text-extracted first) drives main-file adoption / conversion / auto-tags, further documents are stored alongside. A `.json` file that is a `cvgood-document` snapshot is **restored as-is** — its own format wins over `targetFormat` (round-trip fidelity), and its frozen `tags` are merged into the project. Any other JSON file is rejected with a 400. **The original uploaded file is kept as part of the project under `originals/`** (always for PDFs, and for text sources when a conversion changed the content; JSON snapshots are never kept). When the import adopts the main file, the **untouched creation template (`main.md` placeholder) is removed**; an edited main file is kept. Returns updated project detail. |
 | POST | `/api/projects/:id/export/cloud` | pushes a ZIP of the project to cloud storage. Returns `{ key }`. |
 
 ### Files
@@ -146,7 +153,8 @@ Paths are URL-encoded relative file paths, e.g. `/api/projects/:id/files/main.md
 | GET | `/api/projects/:id/files/:path/raw` | **binary serving** for `<img>` / preview / downloads: raw bytes with the right `Content-Type` (e.g. `image/png`, `application/pdf`). |
 | PUT | `/api/projects/:id/files/:path` | body `{ content }` → saves (truncate+write). Returns file info. In **auto** commit mode (default) a real content change appends a "Saved" version; in **manual** mode the save only updates the working tree (see Source control). |
 | POST | `/api/projects/:id/files` | body `{ name, parentDir? }` → creates empty file (with a sensible header comment per extension). |
-| POST | `/api/projects/:id/files/upload` | `multipart/form-data`: field `file` (an image: png/jpg/jpeg/gif/webp/svg/bmp/avif), optional `dir` (default `images`). Stores the image as a dependency file and returns `{ file: FileInfo }` — the caller inserts the reference. |
+| POST | `/api/projects/:id/files/upload` | `multipart/form-data`: field `file` (an image: png/jpg/jpeg/gif/webp/svg/bmp/avif), optional `dir` (default `assets`). Stores the image as a dependency file and returns `{ file: FileInfo }` — the caller inserts the reference. |
+| POST | `/api/projects/:id/files/:path/overwrite` | `multipart/form-data`: field `file` — **overwrites an existing binary asset in place** with new bytes (the in-app image editor: rotate/crop/resize/filters). The stored path stays the same so document references keep working. 404 for a missing file, 400 for non-binary files. Returns `{ ok, path }`. |
 | DELETE | `/api/projects/:id/files/:path` | deletes file (refuses to delete the `mainFile` unless it is the only file — instead clear it? simplest: refuse with 409 and a message). |
 | POST | `/api/projects/:id/files/:path/rename` | body `{ name }` (new file name, keeps extension, may include folders). Updates `meta.mainFile` if the renamed file was it. |
 
@@ -317,7 +325,8 @@ Routes:
     gear → **Settings modal** (provider config: base URL, key, model; cloud
     status + push/pull controls).
   - top bar: project name (editable), format indicator, Export menu
-    (pdf / md / latex / html / zip), Import button, Archive.
+    (pdf / md / latex / html / zip / **json** — the JSON snapshot round-trips
+    the document + tags), Import button, Archive.
 - Global: toast/notification area for errors and successes.
 
 UI notes:

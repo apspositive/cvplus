@@ -10,9 +10,12 @@ import HRSearchPage from "./pages/HRSearchPage";
 import MessagesPage from "./pages/MessagesPage";
 import ProfileDialog from "./components/ProfileDialog";
 import ThemeMenu from "./components/ThemeMenu";
+import LanguageMenu from "./components/LanguageMenu";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { Badge, Logo } from "@cvgood/ui";
 import { setUnauthorizedHandler } from "./api/client";
 import { useStore } from "./store/useStore";
+import { t, useLocale } from "./i18n";
 
 /** Global shell: auth guard, header with role-aware nav, routes, modals. */
 export default function App() {
@@ -28,6 +31,13 @@ export default function App() {
   const navigate = useNavigate();
 
   const [profileOpen, setProfileOpen] = useState(false);
+
+  /* Re-render the whole tree when the UI language changes so every `t()` call
+     below re-evaluates. The subscription lives here (not in each component)
+     because App constructs its JSX inline: each render produces fresh element
+     references, so the locale change cascades through the entire app. Must
+     stay above the early returns (Rules of Hooks). */
+  useLocale();
 
   /* Restore the session on first load. */
   useEffect(() => {
@@ -55,7 +65,7 @@ export default function App() {
   if (!authLoaded) {
     return (
       <div className="pane-empty app-loading">
-        <p>Loading…</p>
+        <p>{t("Loading…")}</p>
       </div>
     );
   }
@@ -69,33 +79,35 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <ErrorBoundary>
+      <div className="app">
       <header className="app-header">
         <Link to="/" className="app-brand">
           <Logo size={22} />
           <span>CVgood</span>
         </Link>
-        <span className="app-tagline">Document workspace</span>
+        <span className="app-tagline">{t("Document workspace")}</span>
         {user && (
           <nav className="app-nav">
             <Link to="/" className="nav-link">
-              Catalogue
+              {t("Catalogue")}
             </Link>
             {isHr && (
               <Link to="/hr/candidates" className="nav-link">
-                HR search
+                {t("HR search")}
               </Link>
             )}
             <Link to="/messages" className="nav-link">
-              Messages
+              {t("Messages")}
               {unreadTotal > 0 && <span className="badge badge-unread">{unreadTotal}</span>}
             </Link>
           </nav>
         )}
         <ThemeMenu />
+        <LanguageMenu />
         {user && (
           <div className="user-menu">
-            <button className="user-chip" onClick={() => setProfileOpen((v) => !v)} title="Account">
+            <button className="user-chip" onClick={() => setProfileOpen((v) => !v)} title={t("Account")}>
               <span className="user-name">{user.name}</span>
               <Badge variant="role" role={user.role}>
                 {user.role}
@@ -112,7 +124,7 @@ export default function App() {
                       navigate("/messages");
                     }}
                   >
-                    Messages
+                    {t("Messages")}
                   </button>
                   <button
                     className="menu-item"
@@ -121,7 +133,7 @@ export default function App() {
                       setProfileOpen(true);
                     }}
                   >
-                    Edit profile
+                    {t("Edit profile")}
                   </button>
                   <button
                     className="menu-item"
@@ -130,7 +142,7 @@ export default function App() {
                       void logout().then(() => navigate("/login", { replace: true }));
                     }}
                   >
-                    Log out
+                    {t("Log out")}
                   </button>
                 </div>
               </>
@@ -152,6 +164,7 @@ export default function App() {
       {settingsOpen && <SettingsModal currentProjectId={current?.meta.id} />}
       <ConfirmDialog />
       <ToastContainer />
-    </div>
+      </div>
+    </ErrorBoundary>
   );
 }
