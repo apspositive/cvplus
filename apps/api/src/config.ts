@@ -1,4 +1,5 @@
 import "dotenv/config";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +19,33 @@ export const DATA_DIR = path.resolve(
 /** Base URL of the Python converter service (without trailing slash). */
 export const CONVERTER_URL = (process.env.CONVERTER_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
 
-/** Cloud provider: "local" (default, zero config) or "s3". */
+/**
+ * Pre-installed document templates live in the repo/bundle `Templates/` folder
+ * (one subfolder per template with `template.json` + content file).
+ */
+function resolveTemplatesDir(): string {
+  const env = process.env.TEMPLATES_DIR?.trim();
+  if (env) return path.resolve(env);
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(here, "..", "..", "..", "Templates"),
+    path.resolve(process.cwd(), "Templates"),
+    path.resolve(process.cwd(), "..", "..", "Templates"),
+    path.resolve(process.cwd(), "..", "Templates"),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) return candidate;
+    } catch {
+      // try the next candidate
+    }
+  }
+  return candidates[0];
+}
+
+export const TEMPLATES_DIR = resolveTemplatesDir();
+
+/** Cloud provider: "local" (default, zero config), "s3" or "webdav". */
 export const CLOUD_PROVIDER = process.env.CLOUD_PROVIDER ?? "local";
 
 /** Directory used by the local cloud provider. */
@@ -29,6 +56,13 @@ export const S3_REGION = process.env.S3_REGION ?? "us-east-1";
 export const S3_BUCKET = process.env.S3_BUCKET ?? "";
 export const S3_ACCESS_KEY_ID = process.env.S3_ACCESS_KEY_ID ?? "";
 export const S3_SECRET_ACCESS_KEY = process.env.S3_SECRET_ACCESS_KEY ?? "";
+
+/** WebDAV provider (Nextcloud, ownCloud, Box, Koofr, … anything speaking WebDAV). */
+export const WEBDAV_URL = (process.env.WEBDAV_URL ?? "").replace(/\/+$/, "");
+export const WEBDAV_USERNAME = process.env.WEBDAV_USERNAME ?? "";
+export const WEBDAV_PASSWORD = process.env.WEBDAV_PASSWORD ?? "";
+/** Remote directory inside the WebDAV root (created on demand; default `cvplus`). */
+export const WEBDAV_DIR = (process.env.WEBDAV_DIR ?? "cvplus").replace(/^\/+|\/+$/g, "");
 
 /* ------------------------------------------------------------------ */
 /* Auth                                                                */

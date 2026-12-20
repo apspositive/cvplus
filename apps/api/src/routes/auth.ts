@@ -5,6 +5,7 @@ import { authCookieName, requireAuth } from "../auth/middleware";
 import { signSession } from "../auth/jwt";
 import { hashPassword, verifyPassword } from "../auth/passwords";
 import { setSessionCookie, wantsToken } from "../auth/session";
+import { availableDemoAccounts } from "../seed";
 import { createUser, findUser, findUserByEmail, userCount } from "../storage/users";
 import { asyncHandler, HttpError } from "../utils/errors";
 
@@ -26,6 +27,11 @@ const loginSchema = z.object({
  * admin; every other registration is a candidate. Roles can later be changed
  * by an admin (PATCH /api/admin/users/:id).
  */
+/** Demo accounts for one-click sign-in on the login page (empty when disabled). */
+router.get("/auth/demo-accounts", (_req, res) => {
+  res.json({ accounts: availableDemoAccounts() });
+});
+
 router.post(
   "/auth/register",
   rateLimit,

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — Resume</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Lato", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 9.5pt; line-height: 1.42; color: #1f2937; background: #eef2f7; }
+    .page { display: grid; grid-template-columns: 31% 69%; max-width: 210mm; min-height: 297mm; margin: 24px auto; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14); }
+    aside { padding: 14mm 7mm 14mm 10mm; background: #eef2f7; border-right: 1px solid #d7deea; }
+    main { padding: 14mm 11mm 14mm 9mm; }
+    h1 { margin: 0 0 0.1rem; font-size: 20pt; line-height: 1.08; letter-spacing: -0.02em; color: #111827; }
+    .subtitle { font-size: 9.5pt; font-weight: 600; color: #1d4ed8; margin-bottom: 0.8rem; }
+    h2 { margin: 0.9rem 0 0.35rem; padding-bottom: 0.18rem; border-bottom: 1px solid #94a3b8; font-size: 9.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #1d4ed8; }
+    aside h2:first-of-type { margin-top: 0; }
+    aside p, aside li { font-size: 8.8pt; }
+    aside ul { margin: 0.2rem 0 0; padding-left: 1rem; }
+    main ul { margin: 0.2rem 0 0; padding-left: 1.05rem; }
+    li { margin: 0.1rem 0; }
+    p { margin: 0.3rem 0; }
+    .entry { margin-bottom: 0.6rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 0.7rem; align-items: baseline; }
+    .entry-title { font-weight: 700; color: #111827; }
+    .entry-meta { font-size: 8.5pt; color: #64748b; white-space: nowrap; }
+    .entry-sub { font-size: 8.8pt; color: #475569; }
+    .contact-item { margin: 0.18rem 0; word-break: break-word; }
+    .contact-item a { color: #1f2937; text-decoration: none; }
+    .tag { display: inline-block; margin: 0 0.25rem 0.25rem 0; padding: 0.1rem 0.4rem; border: 1px solid #cbd5e1; border-radius: 3px; font-size: 8pt; color: #334155; background: #fff; }
+    @media print {
+      body { background: #fff; font-size: 9pt; }
+      .page { margin: 0; max-width: none; min-height: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <aside>
+      <h1>Your<br />Name</h1>
+      <div class="subtitle">Your Headline</div>
+
+      <h2>Contact</h2>
+      <div class="contact-item">City, Country</div>
+      <div class="contact-item"><a href="mailto:you@example.com">you@example.com</a></div>
+      <div class="contact-item">+1 234 567 890</div>
+      <div class="contact-item"><a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a></div>
+      <div class="contact-item"><a href="https://github.com/yourname">github.com/yourname</a></div>
+
+      <h2>Education</h2>
+      <p><strong>Degree</strong><br />University Name<br />Year – Year</p>
+      <p>Relevant coursework or honours.</p>
+
+      <h2>Skills</h2>
+      <div>
+        <span class="tag">Skill one</span><span class="tag">Skill two</span><span class="tag">Skill three</span>
+        <span class="tag">Skill four</span><span class="tag">Skill five</span>
+      </div>
+
+      <h2>Languages</h2>
+      <ul>
+        <li>English — fluent</li>
+        <li>...</li>
+      </ul>
+    </aside>
+
+    <main>
+      <section>
+        <h2>Experience</h2>
+        <div class="entry">
+          <div class="entry-head"><span class="entry-title">Job Title — Company Name</span><span class="entry-meta">Month YYYY – Present</span></div>
+          <div class="entry-sub">City, Country</div>
+          <ul>
+            <li>Achievement or responsibility with a concrete outcome.</li>
+            <li>Another achievement, quantified where possible.</li>
+          </ul>
+        </div>
+        <div class="entry">
+          <div class="entry-head"><span class="entry-title">Previous Job Title — Previous Company</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+          <div class="entry-sub">City, Country</div>
+          <ul>
+            <li>Relevant achievement or responsibility.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <h2>Projects</h2>
+        <div class="entry">
+          <div class="entry-head"><span class="entry-title">Project Name</span><span class="entry-meta">link</span></div>
+          <ul>
+            <li>What it does, the technologies used and the measurable result.</li>
+          </ul>
+        </div>
+        <div class="entry">
+          <div class="entry-head"><span class="entry-title">Second Project</span><span class="entry-meta">link</span></div>
+          <ul>
+            <li>Short description and impact.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

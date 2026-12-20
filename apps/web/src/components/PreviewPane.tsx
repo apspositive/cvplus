@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SectionNode } from "@cvgood/shared";
+import { Icon } from "@cvgood/ui";
+import { imageRawUrl } from "../api/client";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 import { useTheme } from "../theme";
 import { useExportOptions } from "../exportOptions";
 import {
@@ -18,7 +21,7 @@ import {
  */
 function wrapHtml(body: string): string {
   if (/<html/i.test(body)) return body;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#24301f}img{max-width:100%}pre{background:#f2f5ea;padding:1rem;border-radius:8px;overflow-x:auto}code{font-family:ui-monospace,Menlo,Consolas,monospace}table{border-collapse:collapse}td,th{border:1px solid #d3dec4;padding:.4rem .6rem}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#10243d}img{max-width:100%}pre{background:#eef4fb;padding:1rem;border-radius:8px;overflow-x:auto}code{font-family:ui-monospace,Menlo,Consolas,monospace}table{border-collapse:collapse}td,th{border:1px solid #c9d9ee;padding:.4rem .6rem}</style></head><body>${body}</body></html>`;
 }
 
 /* -------------------- section → heading navigation -------------------- */
@@ -92,7 +95,7 @@ export function scrollToSectionHeading(
   el.scrollIntoView({ behavior: "smooth", block: "start" });
   try {
     el.animate(
-      [{ backgroundColor: "rgba(20,184,166,0.28)" }, { backgroundColor: "rgba(20,184,166,0)" }],
+      [{ backgroundColor: "rgba(108,182,255,0.28)" }, { backgroundColor: "rgba(108,182,255,0)" }],
       { duration: 1400, easing: "ease-out" },
     );
   } catch {
@@ -113,7 +116,7 @@ export function scrollToSectionHeading(
  *    jump straight here ("Preview before exporting"). Changing the print
  *    settings in the export menu re-renders the preview live.
  */
-export default function PreviewPane() {
+function DocumentPreviewPane() {
   const previewHtml = useStore((s) => s.previewHtml);
   const previewLoading = useStore((s) => s.previewLoading);
   const previewError = useStore((s) => s.previewError);
@@ -128,6 +131,7 @@ export default function PreviewPane() {
   const skin = usePreviewSkin();
   const print = useExportOptions();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useI18n();
 
   /* Section → normalized heading-text index built from the preview HTML
      (works before the frame loads); the live scroll lookup happens against
@@ -139,11 +143,23 @@ export default function PreviewPane() {
 
   const currentSkin = PREVIEW_SKIN_OPTIONS.find((o) => o.value === skin) ?? PREVIEW_SKIN_OPTIONS[0];
 
+  /* Styled HTML documents (CV templates) carry their own complete stylesheet —
+     the default neutral "paper" skin must not flatten their colors/typography.
+     Explicit skins (sepia/dark/color-paper) still override on request. */
+  const htmlHasOwnStyle =
+    Boolean(currentFile && /\.html?$/i.test(currentFile.path)) && /<style[\s>]/i.test(previewHtml ?? "");
+  const effectiveSkin = htmlHasOwnStyle && skin === "paper" ? "auto" : skin;
+
   /* The skin is applied client-side, so switching it never re-converts.
      Export view skips the skin — it must show the exported document as-is. */
   const doc = useMemo(
-    () => (previewHtml !== null ? (previewExport ? wrapHtml(previewHtml) : applyPreviewSkin(wrapHtml(previewHtml), skin)) : ""),
-    [previewHtml, skin, previewExport],
+    () =>
+      previewHtml !== null
+        ? previewExport
+          ? wrapHtml(previewHtml)
+          : applyPreviewSkin(wrapHtml(previewHtml), effectiveSkin)
+        : "",
+    [previewHtml, effectiveSkin, previewExport],
   );
   // In export view the frame matches the exported document's own background
   // (the app theme); otherwise it follows the skin so there are no edges.
@@ -215,15 +231,19 @@ export default function PreviewPane() {
   }, [currentKey, previewHtml, currentFile, refreshPreview]);
 
   const printLabel = print.enabled
-    ? `${print.paperSize.toUpperCase()} · ${print.orientation} · ${print.pages} ${print.pages === 1 ? "page" : "pages"}`
-    : "App theme · no print options";
+    ? t(print.pages === 1 ? "preview.print-summary-one" : "preview.print-summary-plural", {
+        paper: print.paperSize.toUpperCase(),
+        orientation: print.orientation,
+        pages: print.pages,
+      })
+    : t("preview.app-theme-no-print");
 
   return (
     <div className="preview-pane">
       <header className="preview-toolbar">
         <span className="muted">
-          Preview{currentFile ? ` — ${currentFile.name}` : ""}
-          {previewExport && <span className="preview-export-badge">export view</span>}
+          {t("preview.preview")}{currentFile ? ` — ${currentFile.name}` : ""}
+          {previewExport && <span className="preview-export-badge">{t("preview.export-badge")}</span>}
         </span>
         <div className="preview-toolbar-actions">
           <div className="menu-wrap">
@@ -232,12 +252,12 @@ export default function PreviewPane() {
               onClick={() => setMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              title="Preview style"
-              aria-label="Preview style"
+              title={t("preview.style")}
+              aria-label={t("preview.style")}
             >
-              <span className="preview-skin-icon">{currentSkin.icon}</span>
-              {currentSkin.label}
-              <span className="preview-skin-caret">▾</span>
+              <Icon name={currentSkin.icon} size={14} className="preview-skin-icon" />
+              {t(currentSkin.labelKey)}
+              <Icon name="chevron-down" size={12} className="preview-skin-caret" />
             </button>
             {menuOpen && (
               <>
@@ -254,9 +274,15 @@ export default function PreviewPane() {
                         setMenuOpen(false);
                       }}
                     >
-                      <span className="menu-option-icon">{opt.icon}</span>
-                      {opt.label}
-                      {skin === opt.value && <span className="menu-check">✓</span>}
+                      <span className="menu-option-icon">
+                        <Icon name={opt.icon} size={14} />
+                      </span>
+                      {t(opt.labelKey)}
+                      {skin === opt.value && (
+                        <span className="menu-check">
+                          <Icon name="check" size={14} />
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -266,35 +292,33 @@ export default function PreviewPane() {
           <button
             className={`btn btn-sm ${previewExport ? "btn-active" : ""}`}
             onClick={() => setPreviewExport(!previewExport)}
-            title="Show the document exactly as it will be exported (theme + print settings)"
+            title={t("preview.export-view-title")}
             aria-pressed={previewExport}
           >
-            Export view
+            {t("preview.export-view")}
           </button>
           {previewExport && <span className="preview-print-summary muted">{printLabel}</span>}
           <button className="btn btn-sm" onClick={() => void refreshPreview()} disabled={previewLoading}>
-            {previewLoading ? "Converting…" : "Refresh"}
+            {previewLoading ? t("preview.converting") : t("preview.refresh")}
           </button>
         </div>
       </header>
       {previewLoading && (
         <div className="preview-center">
-          <span className="spinner" aria-label="Loading preview" />
+          <span className="spinner" aria-label={t("preview.loading")} />
         </div>
       )}
       {!previewLoading && previewError && (
         <div className="preview-center">
-          <p className="error-text">Preview failed: {previewError}</p>
-          <p className="muted">
-            Make sure the converter service is running (port 8000) — or check the document.
-          </p>
+          <p className="error-text">{t("preview.failed", { message: previewError })}</p>
+          <p className="muted">{t("preview.failed-hint")}</p>
         </div>
       )}
       {!previewLoading && !previewError && previewHtml !== null && (
         <iframe
           ref={iframeRef}
           className="preview-frame"
-          title="Preview"
+          title={t("preview.preview")}
           sandbox="allow-same-origin"
           srcDoc={doc}
           onLoad={onFrameLoad}
@@ -303,4 +327,39 @@ export default function PreviewPane() {
       )}
     </div>
   );
+}
+
+/** Read-only viewer for binary PDF files (original PDFs kept in the project). */
+function PdfPreviewPane({
+  file,
+  projectId,
+}: {
+  file: { path: string; name: string };
+  projectId: string;
+}) {
+  const { t } = useI18n();
+  const url = imageRawUrl(projectId, file.path);
+  return (
+    <div className="preview-pane preview-pane-pdf">
+      <header className="preview-toolbar">
+        <span className="muted">
+          {t("preview.preview")} — {file.name}
+          <span className="preview-export-badge">PDF</span>
+        </span>
+      </header>
+      <div className="pdf-preview-wrap">
+        <iframe className="pdf-preview-frame" title={t("preview.pdf-preview", { name: file.name })} src={url} />
+      </div>
+    </div>
+  );
+}
+
+/** Preview pane — renders HTML/PDF previews or the converted text document. */
+export default function PreviewPane() {
+  const current = useStore((s) => s.current);
+  const currentFile = useStore((s) => s.currentFile);
+  if (current && currentFile && /\.pdf$/i.test(currentFile.path)) {
+    return <PdfPreviewPane file={currentFile} projectId={current.meta.id} />;
+  }
+  return <DocumentPreviewPane />;
 }

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { ProjectMeta, User } from "@cvgood/shared";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 
 /**
  * Publish / unpublish control (git-flavored "push"). Publishing is the
@@ -25,6 +26,7 @@ export default function PublishBar({
   const publishProject = useStore((s) => s.publishProject);
   const unpublishProject = useStore((s) => s.unpublishProject);
   const requestConfirm = useStore((s) => s.requestConfirm);
+  const { t } = useI18n();
 
   const isOwner = project.ownerId === user.id;
   const published = publishStatus?.published === true;
@@ -36,44 +38,38 @@ export default function PublishBar({
   if (!isOwner) return null;
 
   const onPublish = () => {
-    requestConfirm(
-      "Push (publish) makes your CV searchable by HRs and freezes the current version as a public snapshot. Your contact stays private — HRs can only message you in-app. Continue?",
-      () => void publishProject(project.id),
-    );
+    requestConfirm(t("publish.push-title"), () => void publishProject(project.id));
   };
 
   const onUnpublish = () => {
-    requestConfirm(
-      "Unpublishing immediately removes your CV from HR search. Your documents and history stay untouched. Continue?",
-      () => void unpublishProject(project.id),
-    );
+    requestConfirm(t("publish.unpublish-confirm"), () => void unpublishProject(project.id));
   };
 
   return (
     <div className={variant === "panel" ? "publish-bar publish-bar-panel" : "publish-bar"}>
       {published ? (
         <>
-          <span className="badge badge-published">Published</span>
+          <span className="badge badge-published">{t("publish.published")}</span>
           {publishStatus?.publishedAt && (
             <span className="muted" title={new Date(publishStatus.publishedAt).toLocaleString()}>
               {new Date(publishStatus.publishedAt).toLocaleDateString()}
             </span>
           )}
           <span className="row-spacer" aria-hidden="true" />
-          <button className="btn btn-sm" onClick={onUnpublish} title="Withdraw consent — remove from HR search">
-            Unpublish
+          <button className="btn btn-sm" onClick={onUnpublish} title={t("publish.unpublish-title")}>
+            {t("publish.unpublish")}
           </button>
         </>
       ) : (
         <>
-          <span className="badge badge-muted">Private</span>
+          <span className="badge badge-muted">{t("publish.private")}</span>
           <span className="row-spacer" aria-hidden="true" />
           <button
             className="btn btn-sm btn-primary"
             onClick={onPublish}
-            title="Publish — make searchable by HRs (like git push)"
+            title={t("publish.push-btn-title")}
           >
-            Push
+            {t("publish.push")}
           </button>
         </>
       )}

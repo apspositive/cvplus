@@ -10,6 +10,8 @@ coverage/
 # Runtime data
 data/
 services/converter/.venv/
+services/converter/.venv-build/
+services/converter/.pyinstaller/
 services/converter/__pycache__/
 services/converter/**/__pycache__/
 *.pyc

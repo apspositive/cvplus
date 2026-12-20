@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sofia Reyes — Marketing Lead</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Nunito", "Avenir Next", "Segoe UI", Roboto, Arial, sans-serif; font-size: 9.5pt; line-height: 1.52; color: #2d2b4e; background: #eef0fa; }
+    .page { max-width: 210mm; min-height: 297mm; margin: 24px auto; padding: 11mm 12mm 12mm; background: #fff; box-shadow: 0 12px 38px rgba(70, 66, 140, 0.2); }
+    .hero { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6mm; padding: 7mm 8mm; border-radius: 6mm; background: linear-gradient(135deg, #ece9ff 0%, #e8f8f4 100%); margin-bottom: 7mm; }
+    .avatar { width: 23mm; height: 23mm; border-radius: 50%; background: linear-gradient(135deg, #7a6ff0, #5ec6b0); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 19pt; font-weight: 800; letter-spacing: -0.03em; box-shadow: 0 3mm 6mm rgba(122, 111, 240, 0.25); }
+    .hero h1 { margin: 0; font-size: 26pt; line-height: 1.02; letter-spacing: -0.035em; color: #26224a; }
+    .hero .role { margin: 1.6mm 0 0; color: #6b5fe4; font-weight: 800; font-size: 9pt; letter-spacing: 0.1em; text-transform: uppercase; }
+    .hero-contact { text-align: right; font-size: 8.3pt; line-height: 1.65; color: #575378; }
+    .hero-contact a { color: #575378; text-decoration: none; }
+    .hero-contact .pill { display: inline-block; margin-top: 1.5mm; padding: 0.8mm 3mm; border-radius: 999px; background: #fff; color: #3f9d8c; font-size: 7.6pt; font-weight: 800; letter-spacing: 0.05em; }
+    .layout { display: grid; grid-template-columns: 33% 67%; gap: 7mm; }
+    .card { padding: 4.6mm 5mm; border-radius: 4mm; background: #f6f5ff; margin-bottom: 4.5mm; }
+    .card.mint { background: #eefaf7; }
+    .card.peach { background: #fff5ed; }
+    .card h2 { margin: 0 0 2.4mm; font-size: 7.7pt; font-weight: 900; letter-spacing: 0.17em; text-transform: uppercase; color: #6b5fe4; }
+    .card.mint h2 { color: #2f9a86; }
+    .card.peach h2 { color: #d07a3c; }
+    .card p { margin: 0; font-size: 8.8pt; color: #4d4a6d; }
+    .contact-row { margin-bottom: 1.6mm; font-size: 8.6pt; color: #4d4a6d; word-break: break-word; }
+    .contact-row a { color: #4d4a6d; text-decoration: none; }
+    .skill-list { display: flex; flex-wrap: wrap; gap: 1.5mm; }
+    .skill { padding: 0.9mm 2.6mm; border-radius: 999px; background: #fff; color: #5a4fd1; border: 1px solid #ddd9ff; font-size: 7.9pt; font-weight: 700; }
+    .card.mint .skill { color: #2f8d7c; border-color: #c9efe7; }
+    .lang { display: flex; justify-content: space-between; font-size: 8.6pt; margin-bottom: 1.2mm; }
+    .lang span:last-child { color: #7a76a0; }
+    .section { margin-bottom: 7mm; }
+    .section-title { display: flex; align-items: center; gap: 2.5mm; margin: 0 0 3.5mm; font-size: 8.3pt; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; color: #26224a; }
+    .section-title::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #6b5fe4; }
+    .job { position: relative; padding: 4mm 4.5mm; margin-bottom: 3.5mm; border-radius: 4mm; border: 1px solid #e7e4fb; background: #fff; box-shadow: 0 1.5mm 4mm rgba(80, 70, 170, 0.06); }
+    .job-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .job-title { font-weight: 800; font-size: 10pt; color: #26224a; }
+    .job-date { padding: 0.7mm 2.4mm; border-radius: 999px; background: #f1efff; color: #5a4fd1; font-size: 7.4pt; font-weight: 800; white-space: nowrap; }
+    .job-company { margin: 0.5mm 0 1.4mm; color: #2f9a86; font-size: 8.8pt; font-weight: 700; }
+    ul { margin: 0; padding-left: 1rem; }
+    li { margin: 0.5mm 0; color: #4d4a6d; }
+    li::marker { color: #7a6ff0; }
+    .project-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+    .project { padding: 3.5mm; border-radius: 4mm; background: #fff9f4; border: 1px solid #ffe4d1; }
+    .project strong { display: block; margin-bottom: 0.8mm; font-size: 9pt; color: #8a4b1f; }
+    .project span { font-size: 8pt; color: #7c6a5c; }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; max-width: none; box-shadow: none; }
+      .hero, .card, .job, .skill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div class="avatar">SR</div>
+      <div>
+        <h1>Sofia Reyes</h1>
+        <p class="role">Marketing Lead · Growth &amp; Brand</p>
+      </div>
+      <div class="hero-contact">
+        Madrid, Spain<br />
+        <a href="mailto:sofia@reyes.marketing">sofia@reyes.marketing</a><br />
+        +34 600 123 456<br />
+        <a href="https://linkedin.com/in/sofiareyes">/in/sofiareyes</a><br />
+        <span class="pill">Open to hybrid roles</span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside>
+        <div class="card">
+          <h2>About me</h2>
+          <p>Marketing lead who loves turning customer insight into campaigns people actually remember. I mix brand storytelling with experiment-driven growth.</p>
+        </div>
+
+        <div class="card mint">
+          <h2>Contact</h2>
+          <div class="contact-row"><a href="mailto:sofia@reyes.marketing">sofia@reyes.marketing</a></div>
+          <div class="contact-row">+34 600 123 456</div>
+          <div class="contact-row">Madrid, Spain</div>
+          <div class="contact-row"><a href="https://reyes.marketing">reyes.marketing</a></div>
+        </div>
+
+        <div class="card">
+          <h2>Skills</h2>
+          <div class="skill-list">
+            <span class="skill">Brand Strategy</span>
+            <span class="skill">Growth Marketing</span>
+            <span class="skill">Content</span>
+            <span class="skill">SEO</span>
+            <span class="skill">Paid Social</span>
+            <span class="skill">Analytics</span>
+            <span class="skill">PR</span>
+            <span class="skill">Team Leadership</span>
+          </div>
+        </div>
+
+        <div class="card mint">
+          <h2>Languages</h2>
+          <div class="lang"><span>Spanish</span><span>Native</span></div>
+          <div class="lang"><span>English</span><span>C1</span></div>
+          <div class="lang"><span>French</span><span>B1</span></div>
+        </div>
+
+        <div class="card peach">
+          <h2>Education</h2>
+          <p><strong>MSc Marketing</strong><br />IE Business School<br />2016 – 2017</p>
+        </div>
+      </aside>
+
+      <main>
+        <section class="section">
+          <h2 class="section-title">Profile</h2>
+          <p>Marketing lead with 7 years of experience building brands and demand programmes for B2B and consumer tech. I have led teams of up to eight marketers, managed six-figure budgets and shipped launches across Europe and Latin America.</p>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Experience</h2>
+          <div class="job">
+            <div class="job-head"><span class="job-title">Marketing Lead</span><span class="job-date">2022 — Now</span></div>
+            <div class="job-company">Lumio · Madrid</div>
+            <ul>
+              <li>Own brand, content and growth for a SaaS platform serving 18k businesses.</li>
+              <li>Doubled qualified demo requests in 12 months through a new lifecycle and content engine.</li>
+              <li>Built an eight-person team across content, performance and brand design.</li>
+            </ul>
+          </div>
+          <div class="job">
+            <div class="job-head"><span class="job-title">Brand &amp; Campaign Manager</span><span class="job-date">2019 — 2022</span></div>
+            <div class="job-company">Estrella Retail · Barcelona</div>
+            <ul>
+              <li>Launched four seasonal campaigns across paid social, email and storefronts.</li>
+              <li>Improved campaign ROI by 30% by introducing weekly creative testing.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Selected Projects</h2>
+          <div class="project-grid">
+            <div class="project">
+              <strong>Lumio Rebrand</strong>
+              <span>New visual identity and messaging platform rolled out across product, web and sales.</span>
+            </div>
+            <div class="project">
+              <strong>Makers of Madrid</strong>
+              <span>Community storytelling series that reached 1.2M views in its first season.</span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

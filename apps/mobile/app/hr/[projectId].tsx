@@ -113,7 +113,7 @@ export default function CandidateScreen() {
       {composeOpen && (
         <Card style={styles.compose}>
           <Text style={styles.section}>Message {detail.ownerName}</Text>
-          <Text style={styles.muted}>Messages stay inside CVgood — no email addresses are shared.</Text>
+          <Text style={styles.muted}>Messages stay inside CV Plus — no email addresses are shared.</Text>
           <TextInput style={[styles.input, { minHeight: 80 }]} placeholder="Write your message…" placeholderTextColor={colors.muted} value={messageText} onChangeText={setMessageText} multiline />
           <View style={styles.row}>
             <Button title="Cancel" onPress={() => setComposeOpen(false)} style={{ flex: 1 }} />

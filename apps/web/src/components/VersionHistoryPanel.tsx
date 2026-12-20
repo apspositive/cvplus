@@ -3,6 +3,7 @@ import type { AuditEntry, DiffLine, DocVersion, DocVersionSummary } from "@cvgoo
 import { diffLines } from "@cvgood/shared";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 import { getVersion } from "../api/client";
 
 function fmtDate(iso: string): string {
@@ -26,14 +27,15 @@ function diffStats(lines: DiffLine[]): { adds: number; dels: number } {
 /** Unified diff viewer (git-style +/- lines with line numbers). */
 function DiffView({ lines }: { lines: DiffLine[] }) {
   const { adds, dels } = diffStats(lines);
+  const { t } = useI18n();
   return (
     <div className="diff-block">
       <div className="diff-summary">
         <span className="diff-add-count">+{adds}</span>
         <span className="diff-del-count">−{dels}</span>
-        <span className="muted">line diff</span>
+        <span className="muted">{t("history.line-diff")}</span>
       </div>
-      <div className="diff-view" role="region" aria-label="Diff">
+      <div className="diff-view" role="region" aria-label={t("history.diff")}>
         {lines.map((line, i) => (
           <div key={i} className={`diff-line diff-${line.type}`}>
             <span className="diff-old">{line.oldNo ?? ""}</span>
@@ -67,6 +69,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
   const loadAudit = useStore((s) => s.loadAudit);
   const restoreVersion = useStore((s) => s.restoreVersion);
   const requestConfirm = useStore((s) => s.requestConfirm);
+  const { t } = useI18n();
 
   const [showAudit, setShowAudit] = useState(false);
   const [viewing, setViewing] = useState<DocVersion | null>(null);
@@ -151,7 +154,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
   };
 
   const onRestore = (id: string, message: string) => {
-    requestConfirm(`Restore the version "${message}"? A new version is created — history is never overwritten.`, () => {
+    requestConfirm(t("history.restore-confirm", { message }), () => {
       void doRestore(id);
     });
   };
@@ -160,15 +163,14 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
     v ? `#${filtered.length - index} ${shortId(v.id)} — ${v.message}` : "";
 
   return (
-    <Modal title="Version history" onClose={onClose} wide>
+    <Modal title={t("history.title")} onClose={onClose} wide>
       <div className="history-toolbar">
         <span className="muted">
-          Git-style history — commit to add an entry (auto or manual), push to publish.
-          Restoring appends a new version: nothing is lost.
+          {t("history.toolbar-hint")}
         </span>
         <div className="toolbar-group">
           <button className="btn btn-sm" onClick={() => { setCompare(null); setShowAudit((v) => !v); }}>
-            {showAudit ? "Versions" : "Audit log"}
+            {showAudit ? t("history.versions") : t("history.audit-log")}
           </button>
           {!showAudit && (
             <button
@@ -178,9 +180,9 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
                 if (compare) setCompare(null);
                 else openCompare();
               }}
-              title="Compare two versions"
+              title={t("history.compare-title")}
             >
-              {compare ? "Close compare" : "Compare"}
+              {compare ? t("history.close-compare") : t("history.compare")}
             </button>
           )}
         </div>
@@ -188,7 +190,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
 
       {showAudit ? (
         <ul className="history-list">
-          {(auditEntries ?? []).length === 0 && <p className="empty-hint">No audit entries yet.</p>}
+          {(auditEntries ?? []).length === 0 && <p className="empty-hint">{t("history.no-audit")}</p>}
           {auditEntries?.map((entry: AuditEntry) => (
             <li key={entry.id} className="history-row">
               <span className="badge">{entry.action}</span>
@@ -202,7 +204,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
       ) : (
         <>
           {files.length > 1 && (
-            <div className="history-files" role="group" aria-label="Filter by file">
+            <div className="history-files" role="group" aria-label={t("history.filter-file")}>
               <button className={`chip ${fileFilter === null ? "chip-active" : ""}`} onClick={() => setFileFilter(null)}>
                 All files
               </button>
@@ -218,7 +220,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
             <div className="compare-bar">
               <label>
                 From
-                <select value={compare.fromId} onChange={(e) => selectFrom(e.target.value)} aria-label="Compare from version">
+                <select value={compare.fromId} onChange={(e) => selectFrom(e.target.value)} aria-label={t("history.compare-from")}>
                   {filtered.map((v, i) => (
                     <option key={v.id} value={v.id}>
                       {compareLabel(v, i)}
@@ -229,7 +231,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
               <span className="muted">→</span>
               <label>
                 To
-                <select value={compare.toId} onChange={(e) => selectTo(e.target.value)} aria-label="Compare to version">
+                <select value={compare.toId} onChange={(e) => selectTo(e.target.value)} aria-label={t("history.compare-to")}>
                   {filtered.map((v, i) => (
                     <option key={v.id} value={v.id}>
                       {compareLabel(v, i)}
@@ -245,7 +247,7 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
             </div>
           )}
           {compare?.diff && <DiffView lines={compare.diff.lines} />}
-          {compare && !compare.diff && <p className="empty-hint">Pick two different versions to see the diff.</p>}
+          {compare && !compare.diff && <p className="empty-hint">{t("history.pick-two")}</p>}
 
           <ul className="history-list">
             {filtered.map((v) => (
@@ -267,20 +269,20 @@ export default function VersionHistoryPanel({ projectId, onClose }: { projectId:
                     Diff
                   </button>
                   <button className="btn btn-sm" disabled={busyId === v.id} onClick={() => onRestore(v.id, v.message)}>
-                    {busyId === v.id ? "Restoring…" : "Restore"}
+                    {busyId === v.id ? t("history.restoring") : t("history.restore")}
                   </button>
                 </div>
               </li>
             ))}
           </ul>
           {filtered.length === 0 && (
-            <p className="empty-hint">No versions yet — save the document to create one.</p>
+            <p className="empty-hint">{t("history.no-versions")}</p>
           )}
         </>
       )}
 
       {viewing && (
-        <Modal title={`Version — ${viewing.message}`} onClose={() => setViewing(null)} wide>
+        <Modal title={t("history.version-title", { message: viewing.message })} onClose={() => setViewing(null)} wide>
           <pre className="version-content">{viewing.content}</pre>
         </Modal>
       )}

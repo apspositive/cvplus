@@ -1,0 +1,19 @@
+{
+  "name": "@cvgood/desktop",
+  "productName": "CV Plus",
+  "version": "0.1.0",
+  "author": "CV Plus",
+  "private": true,
+  "description": "CV Plus desktop shell (macOS, Windows, Linux) bundling the CV Plus web UI and local API.",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron main.mjs",
+    "test": "node --test updates.test.mjs ../../scripts/release-identity.test.mjs",
+    "typecheck": "node --check main.mjs && node --check preload.cjs"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.0"
+  }
+}

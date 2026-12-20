@@ -70,6 +70,7 @@ vi.mock("../api/client", () => ({
   formatOfPath: vi.fn(() => "markdown"),
   formatOfImportTarget: vi.fn(() => "markdown"),
   getOAuthProviders: vi.fn(async () => ({ providers: [] })),
+  getDemoAccounts: vi.fn(async () => ({ accounts: [] })),
   oauthStartUrl: vi.fn((p: string) => `/api/auth/oauth/${p}/start`),
   DEFAULT_PRINT: { enabled: false, paperSize: "a4", orientation: "portrait", pages: 1 },
   setUnauthorizedHandler: vi.fn(),
@@ -97,8 +98,8 @@ describe("LoginPage", () => {
         <LoginPage />
       </MemoryRouter>,
     );
-    expect(screen.getByText("CVgood")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "CVgood logo" })).toBeInTheDocument();
+    expect(screen.getByText("CV Plus")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "CV Plus logo" })).toBeInTheDocument();
     await userEvent.click(screen.getByText("Register"));
     expect(screen.getByText("Create account")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Your name")).toBeInTheDocument();
@@ -118,6 +119,29 @@ describe("LoginPage", () => {
     await userEvent.click(screen.getByText("Create account"));
     expect(screen.getByText("Password must be at least 8 characters.")).toBeInTheDocument();
     expect(client.login).not.toHaveBeenCalled();
+  });
+
+  it("offers one-click demo account sign-in", async () => {
+    vi.mocked(client.getDemoAccounts).mockResolvedValue({
+      accounts: [
+        { role: "candidate", name: "Alex Candidate", email: "candidate@cvgood.dev", password: "candidate123" },
+        { role: "hr", name: "Helena Recruiter", email: "hr@cvgood.dev", password: "hr123456" },
+      ],
+    });
+    vi.mocked(client.login).mockResolvedValue({
+      user: { ...mockUser, id: "cand", email: "candidate@cvgood.dev", name: "Alex Candidate" },
+    });
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    const demoButton = await screen.findByRole("button", { name: /Alex Candidate/ });
+    expect(screen.getByRole("region", { name: "Demo accounts" })).toBeInTheDocument();
+    await userEvent.click(demoButton);
+    await waitFor(() => expect(client.login).toHaveBeenCalledWith({ email: "candidate@cvgood.dev", password: "candidate123" }));
+    await waitFor(() => expect(useStore.getState().user?.email).toBe("candidate@cvgood.dev"));
   });
 
   it("logs in via the store and navigates away", async () => {
@@ -163,15 +187,28 @@ describe("LoginPage", () => {
     );
   });
 
-  it("explains when no social provider is configured", async () => {
+  it("does not show an unfinished social section when no provider is configured", async () => {
     vi.mocked(client.getOAuthProviders).mockResolvedValue({ providers: [] });
     render(
       <MemoryRouter>
         <LoginPage />
       </MemoryRouter>,
     );
-    expect(
-      await screen.findByText(/Social sign-in is not configured on this server/),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(client.getOAuthProviders).toHaveBeenCalled());
+    expect(screen.queryByText(/or continue with/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Social sign-in is not configured/)).not.toBeInTheDocument();
+  });
+
+  it("shows an inline error when the credentials are rejected", async () => {
+    vi.mocked(client.login).mockRejectedValue(new Error("Invalid email or password"));
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    await userEvent.type(screen.getByPlaceholderText("you@example.com"), "wrong@example.com");
+    await userEvent.type(screen.getByPlaceholderText("••••••••"), "wrongpassword");
+    await userEvent.click(screen.getAllByRole("button", { name: "Sign in" }).at(-1)!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password");
   });
 });

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Maya Chen — Brand &amp; Motion Designer</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Futura", "Avenir Next", "Century Gothic", "Segoe UI", sans-serif; font-size: 9.5pt; line-height: 1.5; color: #242046; background: #ece9e2; }
+    .page { display: grid; grid-template-columns: 27% 73%; max-width: 210mm; min-height: 297mm; margin: 24px auto; background: #fbf9f4; box-shadow: 0 12px 38px rgba(23, 21, 59, 0.22); }
+    .band { position: relative; overflow: hidden; background: #17153b; color: #fff; padding: 14mm 8mm 13mm 9mm; display: flex; }
+    .band::before { content: ""; position: absolute; width: 74mm; height: 74mm; border-radius: 50%; background: #ff6b5b; right: -43mm; top: -18mm; }
+    .band::after { content: ""; position: absolute; width: 50mm; height: 50mm; border-radius: 42% 58% 55% 45%; background: #ffd166; left: -22mm; bottom: 32mm; opacity: 0.95; }
+    .band-inner { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; width: 100%; }
+    .monogram { width: 16mm; height: 16mm; border-radius: 50%; background: #fbf9f4; color: #17153b; display: flex; align-items: center; justify-content: center; font-size: 16pt; font-weight: 800; letter-spacing: -0.04em; }
+    .band-name { writing-mode: vertical-rl; transform: rotate(180deg); align-self: center; margin: 10mm 0 10mm; font-size: 31pt; font-weight: 800; line-height: 0.95; letter-spacing: -0.035em; white-space: nowrap; }
+    .band-foot { font-size: 8pt; line-height: 1.55; }
+    .band-foot .tagline { display: inline-block; padding: 1mm 3mm; border-radius: 999px; background: #ffd166; color: #17153b; font-size: 7.2pt; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 3mm; }
+    .band-foot a { color: #fff; text-decoration: none; }
+    .band-foot p { margin: 0.4mm 0; }
+    main { padding: 15mm 13mm 14mm 11mm; }
+    header { margin-bottom: 8mm; }
+    header .hello { margin: 0 0 1.5mm; color: #ff6b5b; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; font-size: 8pt; }
+    header h1 { margin: 0; font-size: 26pt; line-height: 1.05; letter-spacing: -0.035em; color: #17153b; }
+    header h1 em { font-style: normal; color: #ff6b5b; }
+    header .headline { margin: 3mm 0 0; font-size: 11pt; color: #4a4770; max-width: 125mm; }
+    .rule { height: 3px; width: 24mm; background: #ffd166; border-radius: 999px; margin: 5mm 0 0; }
+    .section { margin-bottom: 7mm; }
+    .section-title { display: flex; align-items: baseline; gap: 3mm; margin: 0 0 3mm; font-size: 8.3pt; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #17153b; }
+    .section-title .num { color: #ff6b5b; font-size: 9pt; }
+    .section-title::after { content: ""; flex: 1; height: 1px; background: #ddd7cc; }
+    .job { display: grid; grid-template-columns: 27mm 1fr; gap: 4mm; margin-bottom: 4.5mm; }
+    .job-date { color: #7a7696; font-size: 8pt; font-weight: 700; padding-top: 0.6mm; }
+    .job-role { font-weight: 800; font-size: 10.2pt; color: #17153b; }
+    .job-company { color: #ff6b5b; font-weight: 700; font-size: 8.8pt; margin-bottom: 1mm; }
+    ul { margin: 1.2mm 0 0; padding-left: 1rem; }
+    li { margin: 0.45mm 0; }
+    li::marker { color: #ff6b5b; }
+    p { margin: 0.35rem 0; }
+    .tag-cloud { display: flex; flex-wrap: wrap; gap: 1.8mm; }
+    .tag { padding: 1mm 3mm; border-radius: 999px; background: #f1ecff; color: #4b3fa3; font-size: 8pt; font-weight: 700; }
+    .tag.coral { background: #fff0ed; color: #c33d2f; }
+    .tag.yellow { background: #fff6d6; color: #7a5a00; }
+    .work-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+    .work { padding: 3.2mm; border-radius: 3.5mm; background: #fff; border: 1px solid #e8e2d8; box-shadow: 0 1mm 2mm rgba(23, 21, 59, 0.05); }
+    .work strong { display: block; font-size: 9.2pt; color: #17153b; margin-bottom: 0.8mm; }
+    .work span { font-size: 8pt; color: #6e6a8c; }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; max-width: none; box-shadow: none; }
+      .band, .tag, .work { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="band">
+      <div class="band-inner">
+        <div class="monogram">MC</div>
+        <div class="band-name">Maya Chen</div>
+        <div class="band-foot">
+          <span class="tagline">Open to work</span>
+          <p><a href="mailto:maya@chen.studio">maya@chen.studio</a></p>
+          <p>+351 912 345 678</p>
+          <p>Lisbon, Portugal</p>
+          <p><a href="https://chen.studio">chen.studio</a></p>
+        </div>
+      </div>
+    </div>
+
+    <main>
+      <header>
+        <p class="hello">Hello, I'm Maya</p>
+        <h1>Brand &amp; motion designer making <em>ideas move.</em></h1>
+        <p class="headline">I build playful identities, motion systems and campaign toolkits for teams that want to feel human.</p>
+        <div class="rule"></div>
+      </header>
+
+      <section class="section">
+        <h2 class="section-title"><span class="num">01</span> Profile</h2>
+        <p>Creative designer with 6 years of experience across brand identity, art direction and motion. I pair strong typographic thinking with animation and a practical, collaborative process.</p>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title"><span class="num">02</span> Experience</h2>
+        <div class="job">
+          <div class="job-date">2022 — NOW</div>
+          <div>
+            <div class="job-role">Senior Brand Designer</div>
+            <div class="job-company">Pulse Studio · Lisbon</div>
+            <ul>
+              <li>Led rebrand and motion language for a fintech scale-up across 14 markets.</li>
+              <li>Built reusable After Effects and Figma toolkits that cut campaign production time by 35%.</li>
+              <li>Art-directed launch films and social systems for three product releases.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="job">
+          <div class="job-date">2019 — 2022</div>
+          <div>
+            <div class="job-role">Designer &amp; Animator</div>
+            <div class="job-company">Oblique Collective · Porto</div>
+            <ul>
+              <li>Created visual identities and motion assets for culture, food and hospitality brands.</li>
+              <li>Managed projects from concept to delivery, working directly with founders and copywriters.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title"><span class="num">03</span> Selected Work</h2>
+        <div class="work-grid">
+          <div class="work">
+            <strong>Lumen Rebrand</strong>
+            <span>Identity, motion toolkit and launch campaign for a solar energy startup.</span>
+          </div>
+          <div class="work">
+            <strong>Waves Festival</strong>
+            <span>Visual system and animated posters for a three-day music festival.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title"><span class="num">04</span> Toolkit</h2>
+        <div class="tag-cloud">
+          <span class="tag coral">Art Direction</span>
+          <span class="tag">Brand Identity</span>
+          <span class="tag yellow">Motion Design</span>
+          <span class="tag">Typography</span>
+          <span class="tag coral">After Effects</span>
+          <span class="tag">Figma</span>
+          <span class="tag yellow">Illustration</span>
+          <span class="tag">Campaign Systems</span>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title"><span class="num">05</span> Education</h2>
+        <div class="job">
+          <div class="job-date">2015 — 2019</div>
+          <div>
+            <div class="job-role">BA Communication Design</div>
+            <div class="job-company">Faculty of Fine Arts, University of Porto</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

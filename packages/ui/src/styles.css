@@ -11,59 +11,83 @@
  */
 
 /* ------------------------------------------------------------------ */
-/* Palettes: dark (teal, default) and light (pistachio)                 */
+/* Palettes: dark (deep navy, default) and light (blue-tinted)          */
+/* CV Plus brand = warm blue (sky accent). Interview Assistant keeps    */
+/* its teal palette — the two products share one design language but    */
+/* have distinct hues in the Second Life store.                         */
 /* ------------------------------------------------------------------ */
 
 :root {
   color-scheme: dark;
-  --bg: #0f1616;
-  --bg-panel: #16201f;
-  --bg-raised: #1d2b2a;
-  --bg-hover: #243432;
-  --border: #2f423f;
-  --text: #e6efee;
-  --muted: #9db0ad;
-  --accent: #14b8a6;
-  --accent-dim: rgba(20,184,166,0.16);
-  --accent-strong: #0f766e;
+  --bg: #071426;
+  --bg-surface: #0b1c33;
+  --bg-panel: #0f2540;
+  --bg-raised: #153354;
+  --bg-hover: #1e4470;
+  --bg-stripe: #0c1e37;
+  --border: #27496e;
+  --text: #e8f1fb;
+  --muted: #9db4cf;
+  --accent: #6cb6ff;
+  --accent-dim: rgba(108,182,255,0.16);
+  --accent-strong: #1f5fa8;
   --accent-contrast: #ffffff;
-  --danger: #f07168;
-  --danger-dim: rgba(240,113,104,0.14);
-  --danger-contrast: #0f1616;
-  --success: #4fae6e;
-  --code-bg: #16201f;
-  --code-text: #e6efee;
-  --toast-bg: #1d2b2a;
-  --focus: #14b8a6;
-  --overlay: rgba(0,0,0,0.6);
-  --radius: 8px;
-  --radius-sm: 6px;
-  --radius-lg: 12px;
+  --danger: #f87171;
+  --danger-dim: rgba(248,113,113,0.14);
+  --danger-contrast: #071426;
+  --success: #4ade80;
+  --code-bg: #0b1c33;
+  --code-text: #e8f1fb;
+  --toast-bg: #153354;
+  --focus: #6cb6ff;
+  --overlay: rgba(0,0,0,0.65);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 20px;
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --glass-highlight: rgba(255,255,255,0.24);
+  /* Liquid Glass material: translucent chrome and controls over content. */
+  --glass-bg: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--bg-raised) 86%, transparent);
+  --glass-border: color-mix(in srgb, var(--text) 14%, transparent);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  --glass-blur: blur(18px) saturate(1.35);
+  --control-bg: color-mix(in srgb, var(--bg-raised) 70%, transparent);
+  --control-border: color-mix(in srgb, var(--text) 16%, transparent);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #e7eedb;
-  --bg-panel: #f2f6ea;
-  --bg-raised: #f7faf2;
-  --bg-hover: #dfe8d1;
-  --border: #c9d6b8;
-  --text: #24301f;
-  --muted: #5f6f52;
-  --accent: #466e24;
-  --accent-dim: rgba(70,110,36,0.13);
-  --accent-strong: #466e24;
+  --bg: #f2f7fd;
+  --bg-surface: #f8fbff;
+  --bg-panel: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-hover: #e6f0fb;
+  --bg-stripe: #e3eefb;
+  --border: #c9d9ee;
+  --text: #10243d;
+  --muted: #516a86;
+  --accent: #1b63b8;
+  --accent-dim: rgba(27,99,184,0.12);
+  --accent-strong: #1b63b8;
   --accent-contrast: #ffffff;
-  --danger: #a33d36;
-  --danger-dim: rgba(163,61,54,0.12);
+  --danger: #be3a2b;
+  --danger-dim: rgba(190,58,43,0.12);
   --danger-contrast: #ffffff;
-  --success: #3c7d4e;
-  --code-bg: #e9f0de;
-  --code-text: #24301f;
-  --toast-bg: #f2f6ea;
-  --focus: #466e24;
-  --overlay: rgba(30,40,20,0.4);
+  --success: #0f8a55;
+  --code-bg: #f8fbff;
+  --code-text: #10243d;
+  --toast-bg: #ffffff;
+  --focus: #1b63b8;
+  --overlay: rgba(7,20,38,0.35);
+  --glass-highlight: rgba(255,255,255,0.9);
+  --glass-bg: color-mix(in srgb, var(--bg-panel) 74%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  --glass-border: color-mix(in srgb, var(--text) 12%, transparent);
+  --glass-shadow: 0 12px 30px rgba(16, 36, 61, 0.16), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  --glass-blur: blur(18px) saturate(1.25);
+  --control-bg: color-mix(in srgb, #ffffff 78%, transparent);
+  --control-border: color-mix(in srgb, var(--text) 14%, transparent);
 }
 
 /* ------------------------------------------------------------------ */
@@ -82,11 +106,90 @@ body,
 }
 
 body {
-  background: var(--bg);
+  background-color: var(--bg);
+  /* 45° pinstripes matching Interview Assistant's StripedBackground
+     (5px base + 1px stripe, 6px period), painted in CV Plus blue. */
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0,
+    transparent 5px,
+    var(--bg-stripe) 5px,
+    var(--bg-stripe) 6px
+  );
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.5;
+}
+
+/* Liquid-glass surface treatment: translucent material with a backdrop blur,
+   fine specular border and a top highlight. Content stays distinct: chrome and
+   floating controls are translucent, while document/card content keeps a solid
+   reading surface. Reduced-transparency and unsupported browsers fall back to
+   opaque surfaces. */
+.glass-panel,
+.glass-card {
+  position: relative;
+  background: var(--bg-panel);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-panel,
+  .glass-card {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+}
+
+.glass-panel::before,
+.glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: linear-gradient(to bottom, var(--glass-highlight), transparent);
+  pointer-events: none;
+}
+
+/* Translucent control material (toolbar buttons, pills, inputs, menus). */
+.glass-control {
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-control {
+    -webkit-backdrop-filter: blur(12px) saturate(1.3);
+    backdrop-filter: blur(12px) saturate(1.3);
+  }
+}
+
+/* Accessibility: users who reduce transparency get solid surfaces. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass-panel,
+  .glass-card,
+  .glass-control {
+    background: var(--bg-panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Accessibility: reduced motion drops transitions/animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 button {
@@ -100,11 +203,21 @@ select,
 textarea {
   font: inherit;
   color: var(--text);
-  background: var(--bg);
+  background: var(--bg-surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 6px 10px;
   outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 input:focus,
@@ -131,7 +244,7 @@ textarea:focus {
   gap: 6px;
   background: var(--bg-raised);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--text);
   padding: 6px 12px;
   transition: background 0.12s ease, border-color 0.12s ease;
@@ -220,21 +333,41 @@ textarea:focus {
 
 .btn-block {
   width: 100%;
+  justify-content: center;
+}
+
+/* Shared SVG icon sizing: inline, optically centred with text. */
+.ui-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
 }
 
 .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   background: none;
-  border: none;
-  border-radius: 6px;
-  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: 14px;
   line-height: 1;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
-.icon-btn:hover {
+.icon-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* ------------------------------------------------------------------ */
@@ -422,12 +555,19 @@ textarea:focus {
 }
 
 .menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   background: none;
   border: none;
   border-radius: 6px;
   text-align: left;
   padding: 7px 10px;
   color: var(--text);
+}
+
+.menu-item .ui-icon {
+  color: var(--muted);
 }
 
 .menu-item:hover {
@@ -507,8 +647,20 @@ textarea:focus {
 .modal-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
   margin-top: 16px;
+}
+
+/* Form submit buttons: centered text + padding matching the field rhythm. */
+.form .modal-actions {
+  justify-content: center;
+}
+
+.form .modal-actions .btn {
+  justify-content: center;
+  min-width: 112px;
+  padding: 9px 16px;
 }
 
 /* ------------------------------------------------------------------ */
@@ -574,6 +726,14 @@ textarea:focus {
 }
 
 .toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
   background: none;
   border: none;
   color: var(--muted);
@@ -581,6 +741,7 @@ textarea:focus {
 
 .toast-close:hover {
   color: var(--text);
+  background: var(--bg-hover);
 }
 
 /* ------------------------------------------------------------------ */
@@ -591,24 +752,48 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: auto;
   position: relative;
 }
 
 .theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   background: none;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   color: var(--muted);
-  font-size: 15px;
   line-height: 1;
-  padding: 5px 8px;
 }
 
 .theme-toggle:hover {
   color: var(--text);
   background: var(--bg-hover);
   border-color: var(--muted);
+}
+
+/* Language switcher: same glass button as the theme toggle, wide enough for
+   the short locale code next to the globe icon. */
+.language-toggle {
+  width: auto;
+  min-width: 30px;
+  gap: 4px;
+  padding: 0 7px;
+}
+
+.language-code {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* ------------------------------------------------------------------ */

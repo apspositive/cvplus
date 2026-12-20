@@ -27,7 +27,10 @@ import { asyncHandler, HttpError, zodMessage } from "../utils/errors";
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
-const putSchema = z.object({ content: z.string({ required_error: "content is required" }) });
+const putSchema = z.object({
+  content: z.string({ required_error: "content is required" }),
+  revision: z.object({ expected: z.string().max(200_000), label: z.string().min(1).max(100) }).optional(),
+});
 const createSchema = z.object({
   name: z.string().min(1, "Name is required"),
   parentDir: z.string().optional(),
@@ -181,19 +184,36 @@ router.put(
     if (!parsed.success) throw new HttpError(400, zodMessage(parsed.error));
     const meta = access(req, req.user as AuthUser);
     const rel = wildcardPath(req);
+    const revision = parsed.data.revision;
+    if (revision) {
+      if (isBinaryFilename(rel)) throw new HttpError(415, "Choose an editable CV file.");
+      const previous = readFile(req.params.id, rel);
+      if (previous.content !== revision.expected) {
+        throw new HttpError(409, "The CV changed since this draft was generated. Reload the document and generate a new draft.");
+      }
+      const head = latestVersion(req.params.id, rel);
+      if (previous.content !== parsed.data.content && head?.content !== previous.content) {
+        appendVersion({
+          projectId: req.params.id, filePath: rel, content: previous.content,
+          message: "Before CV revision", authorId: (req.user as AuthUser).id,
+          primaryFormat: rel === meta.mainFile ? meta.format : undefined,
+        });
+      }
+    }
     const file = writeFile(req.params.id, rel, parsed.data.content);
     // Git-style commits: in auto mode (default) a save is committed
     // automatically — but only when the content actually changed (no no-op
     // commits). In manual mode saves stay uncommitted until the user commits
     // them from the Source control panel (POST /commit).
-    if (meta.commitMode !== "manual") {
+    if (revision || meta.commitMode !== "manual") {
       const head = latestVersion(req.params.id, rel);
       if (!head || head.content !== parsed.data.content) {
         appendVersion({
           projectId: req.params.id,
           filePath: rel,
           content: parsed.data.content,
-          message: "Saved",
+          message: revision?.label ?? "Saved",
+          primaryFormat: rel === meta.mainFile ? meta.format : undefined,
           authorId: (req.user as { id: string }).id,
         });
       }

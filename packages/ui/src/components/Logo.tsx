@@ -1,5 +1,5 @@
 /**
- * CVgood logo — an accent tile with a document sheet and a checkmark (the
+ * CV Plus logo — an accent tile with a document sheet and a checkmark (the
  * "CV" motif). Inline SVG so the tile follows the active theme via
  * `var(--accent)` (works in both light and dark palettes).
  */
@@ -11,7 +11,7 @@ export default function Logo({ size = 28, className }: { size?: number; classNam
       viewBox="0 0 32 32"
       className={className}
       role="img"
-      aria-label="CVgood logo"
+      aria-label="CV Plus logo"
     >
       <rect width="32" height="32" rx="7" fill="var(--accent)" />
       {/* document sheet */}

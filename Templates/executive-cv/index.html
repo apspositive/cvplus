@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — Executive CV</title>
+  <style>
+    @page { size: A4; margin: 16mm; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; line-height: 1.58; color: #1c2430; background: #f2f1ed; }
+    .page { max-width: 210mm; margin: 24px auto; padding: 15mm 17mm; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12); }
+    header { border-bottom: 3px solid #b08a3e; padding-bottom: 1rem; margin-bottom: 1.2rem; }
+    h1 { margin: 0; font-size: 26pt; letter-spacing: 0.01em; color: #16233a; }
+    .headline { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-transform: uppercase; letter-spacing: 0.16em; color: #b08a3e; font-size: 8.5pt; font-weight: 700; margin: 0.45rem 0 0.6rem; }
+    .contact { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 8.8pt; color: #5a6572; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+    .contact a { color: #16233a; text-decoration: none; }
+    h2 { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.14em; color: #16233a; border-bottom: 1px solid #d7dce2; padding-bottom: 0.35rem; margin: 1.4rem 0 0.6rem; }
+    .entry { margin-bottom: 0.95rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; align-items: baseline; }
+    .entry-title { font-weight: 700; }
+    .entry-meta { color: #5a6572; font-size: 8.8pt; }
+    .entry-sub { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #4f5a68; font-size: 9pt; margin-bottom: 0.25rem; }
+    p { margin: 0.45rem 0; }
+    ul { margin: 0.3rem 0 0; padding-left: 1.15rem; }
+    li { margin: 0.15rem 0; }
+    .expertise { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.2rem 1.4rem; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 9.2pt; }
+    @media print {
+      body { background: #fff; font-size: 10pt; }
+      .page { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Your Name</h1>
+      <div class="headline">Your Headline — Executive Leadership</div>
+      <div class="contact">
+        <span>City, Country</span>
+        <a href="mailto:you@example.com">you@example.com</a>
+        <span>+1 234 567 890</span>
+        <a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a>
+      </div>
+    </header>
+
+    <section>
+      <h2>Executive Summary</h2>
+      <p>Three sentences on leadership scope, domain expertise and the business outcomes you deliver.</p>
+    </section>
+
+    <section>
+      <h2>Leadership Experience</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Job Title — Company Name</span><span class="entry-meta">Month YYYY – Present</span></div>
+        <div class="entry-sub">City, Country · scope, team size, budget</div>
+        <ul>
+          <li>Outcome with business metric.</li>
+          <li>Transformation, growth or efficiency result.</li>
+        </ul>
+      </div>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Previous Job Title — Previous Company</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+        <div class="entry-sub">City, Country</div>
+        <ul>
+          <li>Outcome with business metric.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Board &amp; Advisory</h2>
+      <ul>
+        <li>Role — Organisation, Year – Year</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Education</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Degree — University Name</span><span class="entry-meta">Year – Year</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Expertise</h2>
+      <div class="expertise">
+        <div>Strategy &amp; operations</div>
+        <div>P&amp;L ownership</div>
+        <div>Organisational scale-up</div>
+        <div>Board governance</div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,18 +1,18 @@
 /**
- * Mobile palette — mirrors the web app's dark (teal) theme from
- * `@cvgood/design-tokens`. The mobile screens style at module scope with a
- * static palette; OS-driven light/dark switching for the app is a follow-up
- * (see docs/frontend.md → Themes).
+ * Mobile palette — mirrors the web app's dark (navy) theme from
+ * `@cvgood/design-tokens` (CV Plus warm-blue identity). The mobile screens
+ * style at module scope with a static palette; OS-driven light/dark switching
+ * for the app is a follow-up (see docs/frontend.md → Themes).
  */
 export const colors = {
-  bg: "#0f1616",
-  panel: "#16201f",
-  raised: "#1d2b2a",
-  border: "#2f423f",
-  text: "#e6efee",
-  muted: "#9db0ad",
-  accent: "#14b8a6",
-  accentDim: "rgba(20,184,166,0.16)",
+  bg: "#071426",
+  panel: "#0f2540",
+  raised: "#153354",
+  border: "#27496e",
+  text: "#e8f1fb",
+  muted: "#9db4cf",
+  accent: "#6cb6ff",
+  accentDim: "rgba(108,182,255,0.16)",
   danger: "#f07168",
   success: "#4fae6e",
 };

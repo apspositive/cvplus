@@ -46,6 +46,15 @@ _SCAFFOLD_WORDS = frozenset(
 )
 
 _WORD_RE = re.compile(r"[A-Za-zА-Яа-я]{3,}")
+# URLs and e-mail addresses are contact details, not keywords: their host/path
+# tokens ("https", "com", "example") would otherwise dominate the tags of an
+# imported document whose links were surfaced as text.
+_URL_RE = re.compile(r"(?:https?://|mailto:)\S+", re.IGNORECASE)
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _strip_contacts(text: str) -> str:
+    return _EMAIL_RE.sub(" ", _URL_RE.sub(" ", text))
 
 
 def extract_tags(text: str, top_n: int = 8) -> List[str]:
@@ -56,9 +65,10 @@ def extract_tags(text: str, top_n: int = 8) -> List[str]:
     """
     if not text or not text.strip():
         return []
+    cleaned = _strip_contacts(text)
     words = [
         w.lower()
-        for w in _WORD_RE.findall(text)
+        for w in _WORD_RE.findall(cleaned)
         if w.lower() not in _STOPWORDS and w.lower() not in _SCAFFOLD_WORDS
     ]
     ranked = sorted(Counter(words).items(), key=lambda kv: (-kv[1], kv[0]))

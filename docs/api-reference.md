@@ -23,6 +23,7 @@ The Node API talks to the converter at `http://127.0.0.1:8000`
 data/
 ├── activity.jsonl           # system-wide activity feed (survives project deletion)
 ├── users/<id>.json          # accounts (scrypt hash, profile)
+├── folders/<owner>.json     # per-user document folder paths (file-system catalogue)
 ├── saved/<hrId>.json        # per-HR shortlists
 ├── messages/<convId>.json   # conversation metadata
 ├── messages/<convId>.jsonl  # messages (append-only)
@@ -129,14 +130,35 @@ Base URL: `http://127.0.0.1:4000`. Prefix everything with `/api`.
 ### Projects
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/projects?archived=false` | list of `ProjectMeta` (sort by `updatedAt` desc). `?archived=true` lists archived ones. |
-| POST | `/api/projects` | body `{ name, format?: "markdown"\|"latex"\|"html" }`. Creates project **with a template main file** (`main.md` / `main.tex` / `index.html`) and returns the full `ProjectMeta`. |
+| GET | `/api/projects?archived=false` | list of `ProjectMeta` (sort by `updatedAt` desc). `?archived=true` lists archived ones. `?trashed=true` lists the Trash (soft-deleted documents). |
+| POST | `/api/projects` | body `{ name, format?: "markdown"\|"latex"\|"html", templateId?, folder? }`. Creates project (optionally from a `Templates/` template and/or inside a folder) and returns the full `ProjectMeta`. |
 | GET | `/api/projects/:id` | `{ meta: ProjectMeta, files: FileInfo[], structure: ParseResult, split?: SplitInfo }`. `structure` is the parse of the `mainFile`; `split` is present when the document is divided into section pieces. |
-| PATCH | `/api/projects/:id` | body `{ name?, description?, archived?, commitMode? }` → returns updated `ProjectMeta`. `commitMode` is `"auto"` (default; significant changes are committed automatically) or `"manual"` (only explicit commits create history). |
-| DELETE | `/api/projects/:id` | deletes the project directory. Returns `{ ok: true }`. |
-| GET | `/api/projects/:id/export?format=zip` | downloads a ZIP of the whole project (`files/` + `project.json`). `Content-Disposition: attachment`. `?format=pdf\|md\|latex\|html` exports **only the main file** converted to that format (pdf → binary, others → text). **HTML/PDF exports inline local images as data URIs** so the exported document renders them without the project folder; md/latex keep relative references (dependencies travel with the ZIP). |
-| POST | `/api/projects/:id/import` | `multipart/form-data`: field `files` (or legacy `file`) with one or more files, optional field `targetFormat` (`markdown` default, `latex`, `html`, `pdf`). **Images are stored as dependency files under `images/`**; the first document (PDF is always text-extracted first) drives main-file adoption / conversion / auto-tags, further documents are stored alongside. **The original uploaded file is kept as part of the project under `originals/`** (always for PDFs, and for text sources when a conversion changed the content). When the import adopts the main file, the **untouched creation template (`main.md` placeholder) is removed**; an edited main file is kept. Returns updated project detail. |
+| GET | `/api/projects/:id/preview` | `{ html, format, warning? }` — styled HTML preview of the main document for catalogue thumbnails: HTML/templates return self-contained HTML with local images inlined; Markdown/LaTeX convert to standalone HTML (`theme: "paper"`); when the converter is offline a plain escaped `<pre>` fallback is returned with `warning: "converter offline"`. |
+| PATCH | `/api/projects/:id` | body `{ name?, description?, archived?, commitMode?, starred?, folder?, trashed? }` → returns updated `ProjectMeta`. `commitMode` is `"auto"`/`"manual"`; `starred` adds/removes the document from Quick select; `folder` moves it (`null` = root); `trashed: true/false` moves to / restores from Trash. |
+| POST | `/api/projects/:id/copy` | body `{ name?, folder? }` → duplicates a document (files copied; publish/share state reset) as a new project. Returns the new `ProjectMeta` (201). |
+| POST | `/api/projects/:id/share` | creates/refreshes a read-only share link (snapshot of `mainFile`) → `ShareLink { token, path, sharedAt }`. |
+| DELETE | `/api/projects/:id/share` | revokes the share link and deletes the snapshot → `{ ok: true }`. |
+| GET | `/api/shared/:token` | **public (no auth)** read-only snapshot `SharedDocument { name, format, content, sharedAt }`; 404 when revoked. |
+| DELETE | `/api/projects/:id` | deletes the project directory permanently (purge from Trash). Returns `{ ok: true }`. |
+| GET | `/api/projects/:id/export?format=zip` | downloads a ZIP of the whole project (`files/` + `project.json`). `Content-Disposition: attachment`. `?format=pdf\|md\|latex\|html` exports **only the main file** converted to that format (pdf → binary, others → text). **HTML/PDF exports inline local images as data URIs** so the exported document renders them without the project folder; md/latex keep relative references (dependencies travel with the ZIP). **HTML projects/templates keep their own inline `<style>` and are exported as self-contained styled documents** (no app chrome); `?print=true&paper=…&orientation=…&pages=…` injects `@page` size/orientation + page-fit zoom without touching the template CSS. |
+| POST | `/api/projects/:id/import` | `multipart/form-data`: field `files` (or legacy `file`) with one or more files, optional field `targetFormat` (`markdown` default, `latex`, `html`, `pdf`). **Images are stored as dependency files under `images/`**; the first document (PDF is always text-extracted first) drives main-file adoption / conversion / auto-tags, further documents are stored alongside. **The original uploaded file is kept as part of the project under `originals/`** (always for PDFs, and for text sources when a conversion changed the content). When the import adopts the main file, the **untouched creation template (`main.md` placeholder) is removed**; an edited main file is kept. Returns updated project detail. **Scanned / image-only or unreadable PDFs get an honest 422**: no extractable text → the original PDF is kept under `originals/` and no empty editable document is created. |
+| POST | `/api/projects/:id/apply-template` | body `{ templateId }`. **Non-destructively re-applies a template** to the existing document: the current content is re-rendered into the template's HTML layout (`main-<templateId>.html`, template CSS, content wrapped in the template's section markup; facts preserved), the previous main file is kept and both are saved as versions in History. Returns updated project detail. |
+| POST | `/api/projects/:id/page-assist` | body `{ path, targetPages }` (1–4). Asks the configured AI provider for a compact/expand suggestion for the target page count; returns `{ available: false, suggestion: null, message }` when no provider is configured or the model fails (honest, never fake success). The document is **not** modified — the client previews the suggestion and applies it explicitly. |
+| POST | `/api/projects/:id/measure-pages` | body `{ path }`. Renders the document to PDF via the converter and returns the real page count `{ available: true, pages, message: null }` (uses converter `POST /pdf/info`), or `{ available: false, pages: null, message }` when the converter is unreachable. |
 | POST | `/api/projects/:id/export/cloud` | pushes a ZIP of the project to cloud storage. Returns `{ key }`. |
+
+### Folders
+First-class document folders — a small per-user file system for the catalogue.
+Paths are `/`-separated (`Work/2026`); parent folders are created automatically.
+`Templates` and `Trash` are reserved system folders (virtual in the UI, rejected
+for user-created folders). Folders are scoped to the authenticated owner.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/folders` | `{ folders: string[] }` — stored folders plus folders referenced by the owner's documents (all parent prefixes included). |
+| POST | `/api/folders` | body `{ path }` → 201 `{ folders }`. 409 when the folder already exists; 400 for blank or reserved paths. |
+| PATCH | `/api/folders` | body `{ from, to }` → `{ folders }`. Renames the folder and cascades to nested folders and documents. 404 when `from` is missing; 409 when `to` exists. |
+| DELETE | `/api/folders?path=...` | Removes the folder and nested folders; documents inside are moved to Trash and detached (`folder: null`). Returns `{ folders, trashedCount }`. |
 
 ### Files
 Paths are URL-encoded relative file paths, e.g. `/api/projects/:id/files/main.md`.
@@ -176,15 +198,29 @@ Paths are URL-encoded relative file paths, e.g. `/api/projects/:id/files/main.md
 ### AI assistant
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/ai/providers` | `AiSettingsPublic` — never leaks API keys. |
-| PUT | `/api/ai/settings` | body `AiSettings` (may contain empty `apiKey` → keep existing). Persisted to `data/settings.json`. Returns `AiSettingsPublic`. |
-| POST | `/api/ai/chat` | body `ChatRequest`. Response is **SSE** (`text/event-stream`): each event is a JSON `ChatChunk` string after `data: `. Emits `{delta}` repeatedly, then `{done:true}`. On error emits `{error}` then `{done:true}`. |
+| GET | `/api/ai/providers` | `AiSettingsPublic` — provider catalogue (12 providers), masked per-provider configs, `customSystemPrompt`, `defaultSystemPrompt`; never leaks API keys. |
+| PUT | `/api/ai/settings` | body `AiSettings` / `SettingsPatch` (may contain empty `apiKey` → keep existing). Accepts `providers` map, legacy `openai`/`gemini`, `browser` (`chatUrl`, `automation`, `background`, `includeImage`, `autoOpen`, `executablePath`), `customSystemPrompt`. Persisted to `data/settings.json`. Returns `AiSettingsPublic`. |
+| POST | `/api/ai/test` | body `{ provider?, model? }` → `{ ok, reply?, error?, provider, model }` (provider round-trip used by Test connection; for `browser` it probes Gemini web editor/sign-in state). |
+| POST | `/api/ai/browser/open` | opens the dedicated Gemini-web browser profile visibly for one-time Google sign-in → `{ ok, message? , error? }`. |
+| POST | `/api/ai/chat` | body `ChatRequest` (`messages`, optional `document` and/or `documents` array of up to 4). Response is **SSE** (`text/event-stream`): each event is a JSON `ChatChunk` string after `data: `. Emits `{delta}` repeatedly, then `{done:true}`. On error emits `{error}` then `{done:true}`. |
+| GET | `/api/templates` | `{ templates: TemplateInfo[] }` — 25 pre-installed styled HTML/CSS templates loaded from the `Templates/` folder (+ `manifest.json`): AltaCV Sidebar, Hipster Color Band, Frigeri Editorial, Twenty Seconds Timeline, Pastel Split, Statement Bold, Portfolio Grid, Impact Metrics, Jake's Resume, Awesome-CV, ModernCV, Deedy Resume, Swiss two-column, Modern HTML, Executive, Harvard, Europass, Academic, Software Engineer, Classic, Modern, Minimal, Creative and Modern/Clean Cover Letters — with style, accent colour, tags and `promptHint`. |
+| GET | `/api/templates/:id` | `TemplateDetail` including the complete self-contained HTML starter `content` (inline CSS, print-ready). |
+
+`POST /api/projects` accepts an optional `templateId`; when present the project is created from that template (format + starter content override `format`) and `ProjectMeta.templateId` records it. Every pre-installed template is a complete self-contained **HTML/CSS** document (`format: "html"`, inline `<style>`, print-ready `@page` rules) with an `accent` colour for catalogue swatches.
 
 ### Cloud
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/cloud/status` | `CloudStatus`. |
 | POST | `/api/cloud/pull` | body `{ key }` → downloads the zip and creates a **new project** from it (name from zip). Returns `ProjectMeta`. |
+| POST | `/api/cloud/push-bundle` | uploads a migration bundle of **all** the caller's documents to cloud storage. Returns `{ key, projects, folders, size }`. |
+| POST | `/api/cloud/pull-bundle` | body `{ key }` → restores a migration bundle from cloud storage into the caller's workspace (new project ids; never overwrites). Returns `BundleImportResult`. Single-document archives are rejected with `400`. |
+
+### Migration bundle
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/bundle/export` | Downloads `cvplus-bundle-<stamp>.cvplus.zip` containing every non-trashed document (files, history, audit log), their metadata (share/publish flags stripped) and the user's folders. Headers `X-Bundle-Projects`, `X-Bundle-Folders`. |
+| POST | `/api/bundle/import` | multipart `file` (`.cvplus.zip`). Restores each project as a new project owned by the caller, restores folders, returns `BundleImportResult` (`imported`, `folders`, `errors`, `total`). `400` on invalid/non-bundle/newer-version archives. |
 
 ## Converter service — endpoints
 
@@ -196,7 +232,7 @@ Base URL: `http://127.0.0.1:8000`. Enable CORS for `http://127.0.0.1:5173`.
 | GET | `/tools` | `ToolsInfo` |
 | POST | `/parse` | body `{ format, content }` → `ParseResult` |
 | POST | `/sections/apply` | body `ApplySectionsRequest` → `ApplySectionsResult` |
-| POST | `/convert/to` | body `ConversionRequest` → `ConversionResult`. `options.standalone` wraps html/latex output into a complete styled document (used by exports & preview). |
+| POST | `/convert/to` | body `ConversionRequest` → `ConversionResult`. `options.standalone` wraps html/latex output into a complete styled document (used by exports & preview) — an already-complete HTML document keeps its own CSS and only gets print page settings; `options.print` adds paper size/orientation/page-fit for HTML/LaTeX/PDF. |
 | POST | `/convert/text-to-markdown` | body `{ text }` → `{ content, warnings }` — raw extracted text → markdown with heuristic headings (used by PDF import). |
 | POST | `/convert/tags` | body `{ text, top_n? }` → `{ tags: string[] }` — top keywords of a document (auto-tagging; used by PDF import). |
 | POST | `/convert/extract-text` | body `ExtractTextRequest` → `ExtractTextResult` (PDF only for now). |

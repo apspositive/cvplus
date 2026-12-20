@@ -1,5 +1,6 @@
 import type { PageOrientation, PaperSize } from "@cvgood/shared";
 import type { PrintExportOptions } from "../api/client";
+import { useI18n } from "../i18n";
 
 interface Props {
   value: PrintExportOptions;
@@ -25,6 +26,7 @@ const ORIENTATIONS: { value: PageOrientation; label: string }[] = [
  */
 export default function PrintOptionsMenu({ value, onChange }: Props) {
   const set = (patch: Partial<PrintExportOptions>) => onChange({ ...value, ...patch });
+  const { t } = useI18n();
 
   return (
     <div className="print-options">
@@ -34,13 +36,13 @@ export default function PrintOptionsMenu({ value, onChange }: Props) {
           checked={value.enabled}
           onChange={(e) => set({ enabled: e.target.checked })}
         />
-        <span>Print optimized</span>
+        <span>{t("print.optimized")}</span>
       </label>
 
       {value.enabled && (
         <div className="print-fields">
           <label className="print-field">
-            <span>Paper</span>
+            <span>{t("print.paper")}</span>
             <select value={value.paperSize} onChange={(e) => set({ paperSize: e.target.value as PaperSize })}>
               {PAPERS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -50,24 +52,24 @@ export default function PrintOptionsMenu({ value, onChange }: Props) {
             </select>
           </label>
           <label className="print-field">
-            <span>Orientation</span>
+            <span>{t("print.orientation")}</span>
             <select
               value={value.orientation}
               onChange={(e) => set({ orientation: e.target.value as PageOrientation })}
             >
               {ORIENTATIONS.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {o.value === "landscape" ? t("print.landscape") : t("print.portrait")}
                 </option>
               ))}
             </select>
           </label>
           <label className="print-field">
-            <span>Fit in</span>
+            <span>{t("print.fit-in")}</span>
             <select value={value.pages} onChange={(e) => set({ pages: Number(e.target.value) })}>
               {[1, 2, 3, 4].map((n) => (
                 <option key={n} value={n}>
-                  {n} {n === 1 ? "page" : "pages"}
+                  {t(n === 1 ? "print.pages-one" : "print.pages-many", { n })}
                 </option>
               ))}
             </select>

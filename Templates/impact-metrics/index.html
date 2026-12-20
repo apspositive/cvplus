@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Liam Patel — Data &amp; Analytics Lead</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Segoe UI", "Helvetica Neue", Roboto, Arial, sans-serif; font-size: 9.5pt; line-height: 1.5; color: #17322b; background: #e9efec; }
+    .page { max-width: 210mm; min-height: 297mm; margin: 24px auto; padding: 13mm 14mm 13mm; background: #fff; box-shadow: 0 12px 38px rgba(15, 45, 38, 0.2); }
+    header { display: grid; grid-template-columns: 1fr auto; gap: 8mm; align-items: end; padding-bottom: 5mm; border-bottom: 1px solid #cfe3db; }
+    header .kicker { margin: 0 0 1.6mm; color: #047857; font-size: 7.7pt; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; }
+    header h1 { margin: 0; font-size: 30pt; line-height: 0.98; letter-spacing: -0.04em; color: #0f2d26; }
+    header .role { margin: 1.8mm 0 0; font-size: 10.5pt; color: #047857; font-weight: 700; }
+    header .contact { text-align: right; font-size: 8.3pt; line-height: 1.65; color: #53736b; }
+    header .contact a { color: #53736b; text-decoration: none; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 6mm 0 7mm; }
+    .metric { padding: 3.6mm 3.8mm; border-radius: 3.5mm; border-top: 4px solid #047857; background: #f2faf7; }
+    .metric:nth-child(2) { border-top-color: #f59e0b; background: #fff9ee; }
+    .metric:nth-child(3) { border-top-color: #0ea5e9; background: #f0f9ff; }
+    .metric:nth-child(4) { border-top-color: #7c3aed; background: #f7f4ff; }
+    .metric .value { font-size: 20pt; font-weight: 800; letter-spacing: -0.04em; line-height: 1; color: #0f2d26; }
+    .metric:nth-child(2) .value { color: #9a5b00; }
+    .metric:nth-child(3) .value { color: #0369a1; }
+    .metric:nth-child(4) .value { color: #5b21b6; }
+    .metric .label { margin-top: 1.4mm; font-size: 7.5pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #53736b; }
+    .layout { display: grid; grid-template-columns: 65% 35%; gap: 9mm; }
+    .section { margin-bottom: 7mm; }
+    .section-title { display: flex; align-items: center; gap: 2.5mm; margin: 0 0 3.4mm; font-size: 8.4pt; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #0f2d26; }
+    .section-title::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: #047857; }
+    .entry { position: relative; padding-left: 5mm; margin-bottom: 4.8mm; }
+    .entry::before { content: ""; position: absolute; left: 0; top: 2mm; bottom: 0.4mm; width: 2px; background: #bfe7da; }
+    .entry-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .entry-title { font-weight: 800; font-size: 10.3pt; color: #0f2d26; }
+    .entry-meta { font-size: 8pt; font-weight: 700; color: #047857; white-space: nowrap; }
+    .entry-sub { margin: 0.4mm 0 1.2mm; font-size: 8.8pt; color: #53736b; font-weight: 600; }
+    ul { margin: 0; padding-left: 1rem; }
+    li { margin: 0.45mm 0; }
+    li::marker { color: #047857; }
+    .side-card { padding: 4.2mm 4.5mm; border-radius: 3.5mm; background: #f2faf7; margin-bottom: 4mm; }
+    .side-card h2 { margin: 0 0 2.4mm; font-size: 7.7pt; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #047857; }
+    .side-card p { margin: 0; font-size: 8.7pt; color: #3f6158; }
+    .skill { margin-bottom: 2.2mm; }
+    .skill-head { display: flex; justify-content: space-between; font-size: 8.2pt; margin-bottom: 0.8mm; }
+    .skill-head span:last-child { color: #53736b; font-size: 7.5pt; }
+    .track { height: 5px; border-radius: 999px; background: #d8eee7; overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; background: #047857; }
+    .chips { display: flex; flex-wrap: wrap; gap: 1.4mm; }
+    .chip { padding: 0.8mm 2.4mm; border-radius: 999px; background: #fff; border: 1px solid #b9dfd2; color: #075e46; font-size: 7.8pt; font-weight: 600; }
+    .edu { margin-bottom: 2.2mm; font-size: 8.6pt; }
+    .edu strong { display: block; }
+    .edu span { color: #53736b; font-size: 8pt; }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; max-width: none; box-shadow: none; }
+      .metric, .side-card, .fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <p class="kicker">Data &amp; Analytics Lead</p>
+        <h1>Liam Patel</h1>
+        <p class="role">Turning messy data into decisions teams trust</p>
+      </div>
+      <div class="contact">
+        London, UK<br />
+        <a href="mailto:liam@patel.analytics">liam@patel.analytics</a><br />
+        +44 7700 900 456<br />
+        <a href="https://linkedin.com/in/liampatel">linkedin.com/in/liampatel</a>
+      </div>
+    </header>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="value">8+</div>
+        <div class="label">Years in analytics</div>
+      </div>
+      <div class="metric">
+        <div class="value">42%</div>
+        <div class="label">Reporting time saved</div>
+      </div>
+      <div class="metric">
+        <div class="value">£3.2M</div>
+        <div class="label">Revenue influenced</div>
+      </div>
+      <div class="metric">
+        <div class="value">18</div>
+        <div class="label">Analysts mentored</div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <main>
+        <section class="section">
+          <h2 class="section-title">Profile</h2>
+          <p>Analytics leader with 8 years building data products and decision systems for retail and fintech. I combine hands-on modelling with clear communication, helping teams move from dashboards to action.</p>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Experience</h2>
+          <div class="entry">
+            <div class="entry-head"><span class="entry-title">Head of Analytics</span><span class="entry-meta">2022 — Present</span></div>
+            <div class="entry-sub">Meridian Retail · London</div>
+            <ul>
+              <li>Lead a team of six analysts owning pricing, demand and customer analytics.</li>
+              <li>Built a self-serve metrics layer that cut recurring reporting time by 42% and improved trust in numbers.</li>
+              <li>Designed a churn early-warning model that protected £3.2M in annual recurring revenue.</li>
+            </ul>
+          </div>
+          <div class="entry">
+            <div class="entry-head"><span class="entry-title">Senior Data Analyst → Analytics Manager</span><span class="entry-meta">2019 — 2022</span></div>
+            <div class="entry-sub">Northbank · London</div>
+            <ul>
+              <li>Partnered with product and marketing to design experiments and interpret results.</li>
+              <li>Introduced dbt-based transformations and data quality checks across 120 models.</li>
+            </ul>
+          </div>
+          <div class="entry">
+            <div class="entry-head"><span class="entry-title">Data Analyst</span><span class="entry-meta">2017 — 2019</span></div>
+            <div class="entry-sub">Civic Insights · Manchester</div>
+            <ul>
+              <li>Delivered open-data dashboards and evaluation reports for local public services.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Selected Projects</h2>
+          <ul>
+            <li><strong>Forecast Studio</strong> — demand forecasting toolkit for 250 stores, reducing stock-outs by 19%.</li>
+            <li><strong>Metric Dictionary</strong> — organisation-wide definitions and lineage documentation for 300+ metrics.</li>
+          </ul>
+        </section>
+      </main>
+
+      <aside>
+        <div class="side-card">
+          <h2>Core Skills</h2>
+          <div class="skill">
+            <div class="skill-head"><span>SQL &amp; Data Modelling</span><span>Expert</span></div>
+            <div class="track"><div class="fill" style="width: 94%"></div></div>
+          </div>
+          <div class="skill">
+            <div class="skill-head"><span>Python &amp; Statistics</span><span>Advanced</span></div>
+            <div class="track"><div class="fill" style="width: 88%"></div></div>
+          </div>
+          <div class="skill">
+            <div class="skill-head"><span>Experimentation</span><span>Advanced</span></div>
+            <div class="track"><div class="fill" style="width: 84%"></div></div>
+          </div>
+          <div class="skill">
+            <div class="skill-head"><span>Leadership &amp; Communication</span><span>Expert</span></div>
+            <div class="track"><div class="fill" style="width: 92%"></div></div>
+          </div>
+        </div>
+
+        <div class="side-card">
+          <h2>Tools</h2>
+          <div class="chips">
+            <span class="chip">SQL</span>
+            <span class="chip">Python</span>
+            <span class="chip">dbt</span>
+            <span class="chip">Looker</span>
+            <span class="chip">BigQuery</span>
+            <span class="chip">Airflow</span>
+            <span class="chip">Git</span>
+          </div>
+        </div>
+
+        <div class="side-card">
+          <h2>Education</h2>
+          <div class="edu"><strong>MSc Data Science</strong><span>University of Edinburgh · 2015 – 2017</span></div>
+          <div class="edu"><strong>BSc Mathematics</strong><span>University of Bristol · 2012 – 2015</span></div>
+        </div>
+
+        <div class="side-card">
+          <h2>Certifications</h2>
+          <ul>
+            <li>Google Cloud Professional Data Engineer</li>
+            <li>dbt Analytics Engineering</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+</body>
+</html>

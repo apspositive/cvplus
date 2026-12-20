@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
+import { Icon } from "@cvgood/ui";
+import { useI18n } from "../i18n";
 
 interface ModalProps {
   title: string;
@@ -15,6 +17,7 @@ interface ModalProps {
 export default function Modal({ title, onClose, children, wide = false }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<Element | null>(null);
+  const { t } = useI18n();
 
   useEffect(() => {
     previouslyFocused.current = document.activeElement;
@@ -75,8 +78,8 @@ export default function Modal({ title, onClose, children, wide = false }: ModalP
       >
         <header className="modal-header">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            ✕
+          <button className="icon-btn" onClick={onClose} aria-label={t("common.close")} title={t("common.close")}>
+            <Icon name="x" size={16} />
           </button>
         </header>
         <div className="modal-body">{children}</div>

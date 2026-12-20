@@ -83,6 +83,16 @@ npx eas-cli@latest submit --platform all
 For production point the app at your HTTPS API URL (Settings → API URL, or
 pre-set `DEFAULT_API_URL` in `lib/api.ts` before building).
 
+## Desktop release (macOS / Windows / Linux)
+
+CV Plus also ships as an Electron desktop app using the same distribution
+matrix as Interview Assistant — macOS `.dmg`/`.zip`, Windows NSIS setup `.exe`,
+Linux `.deb`/`.tar.gz` — built by `scripts/package_macos.sh`,
+`scripts/package_windows.ps1` and `scripts/package_linux.sh` (CI matrix in
+`.github/workflows/desktop-release.yml`). The desktop shell bundles the web UI
+and Node API and serves them from loopback; see
+[desktop-packaging.md](desktop-packaging.md) for details.
+
 ## Backups & data safety
 
 The entire state lives under `DATA_DIR` (projects, users, messages, versions,

@@ -84,7 +84,7 @@ Copy `.env.example` to `.env` to override defaults (the API loads `.env`):
 | `JWT_SECRET` | dev-only placeholder | **set a strong value in production**; signs session tokens |
 | `SESSION_TTL_SECONDS` | `604800` (7 days) | session lifetime |
 | `COOKIE_SECURE` | `false` | `true` behind HTTPS (httpOnly session cookie) |
-| `SEED_DEMO` | `true` | seed demo accounts + sample CV when the user store is empty |
+| `SEED_DEMO` | `true` | seed demo accounts (and repair them if needed) + sample CV |
 
 AI keys can also be configured from the UI (**Settings → AI Providers**); they
 are stored in `DATA_DIR/settings.json` (git-ignored) and never returned to the

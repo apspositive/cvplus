@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { DocVersion, DocVersionSummary } from "@cvgood/shared";
+import type { DocFormat, DocVersion, DocVersionSummary } from "@cvgood/shared";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
 import { projectDir } from "./storage";
@@ -27,6 +27,7 @@ export function appendVersion(input: {
   content: string;
   message: string;
   authorId: string;
+  primaryFormat?: DocFormat;
 }): DocVersion {
   // Git-style chain: link to the previous snapshot of the same file, so the
   // history of a single file reads like a linear commit list.
@@ -41,6 +42,7 @@ export function appendVersion(input: {
     createdAt: new Date().toISOString(),
     size: Buffer.byteLength(input.content, "utf8"),
     parentId: parent ? parent.id : null,
+    ...(input.primaryFormat ? { primaryFormat: input.primaryFormat } : {}),
   };
   const file = historyFile(input.projectId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -102,11 +104,12 @@ export function toSummary(v: DocVersion): DocVersionSummary {
     createdAt: v.createdAt,
     size: v.size,
     parentId: v.parentId ?? null,
+    ...(v.primaryFormat ? { primaryFormat: v.primaryFormat } : {}),
   };
 }
 
 /** Restore a version: appends it as a new version of its file. */
-export function restoreVersion(projectId: string, versionId: string, actorId: string): DocVersion {
+export function restoreVersion(projectId: string, versionId: string, actorId: string, legacyFormat?: DocFormat): DocVersion {
   const source = getVersion(projectId, versionId);
   if (!source) throw new HttpError(404, `Version not found: ${versionId}`);
   const restored = appendVersion({
@@ -115,6 +118,7 @@ export function restoreVersion(projectId: string, versionId: string, actorId: st
     content: source.content,
     message: `Restored from ${source.id.slice(0, 8)}`,
     authorId: actorId,
+    primaryFormat: source.primaryFormat ?? legacyFormat,
   });
   return restored;
 }

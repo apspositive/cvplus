@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — Academic CV</title>
+  <style>
+    @page { size: A4; margin: 15mm; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; line-height: 1.48; color: #1f2430; background: #f4f2f7; }
+    .page { max-width: 210mm; margin: 24px auto; padding: 14mm 16mm; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12); }
+    header { text-align: center; border-bottom: 2px solid #4b2e83; padding-bottom: 0.8rem; margin-bottom: 0.8rem; }
+    h1 { margin: 0; font-size: 21pt; letter-spacing: 0.02em; color: #2c1a52; }
+    .affiliation { margin: 0.25rem 0 0.35rem; font-size: 10pt; color: #4b5563; font-style: italic; }
+    .contact { font-size: 9.2pt; color: #4b5563; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+    .contact a { color: #4b2e83; text-decoration: none; }
+    h2 { margin: 1.05rem 0 0.35rem; padding-bottom: 0.15rem; border-bottom: 1px solid #c4b5e0; font-size: 11pt; text-transform: uppercase; letter-spacing: 0.08em; color: #4b2e83; }
+    p { margin: 0.35rem 0; }
+    ul, ol { margin: 0.25rem 0 0; padding-left: 1.35rem; }
+    li { margin: 0.18rem 0; }
+    .entry { margin-bottom: 0.55rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+    .entry-title { font-weight: 700; }
+    .entry-meta { font-size: 9.2pt; color: #6b7280; white-space: nowrap; }
+    .entry-sub { font-style: italic; font-size: 9.7pt; color: #4b5563; }
+    @media print {
+      body { background: #fff; font-size: 10pt; }
+      .page { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Your Name</h1>
+      <div class="affiliation">Department, University Name · City, Country</div>
+      <div class="contact">
+        <a href="mailto:you@example.edu">you@example.edu</a>
+        <span>+1 234 567 890</span>
+        <a href="https://scholar.example.edu/yourname">scholar.example.edu/yourname</a>
+        <span>ORCID: 0000-0000-0000-0000</span>
+      </div>
+    </header>
+
+    <section>
+      <h2>Research Interests</h2>
+      <p>Research area one, research area two, methods and topics you work on.</p>
+    </section>
+
+    <section>
+      <h2>Education</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Ph.D. in Field</span><span class="entry-meta">Year – Year</span></div>
+        <div class="entry-sub">University Name, City, Country</div>
+        <p>Thesis: “Title of the doctoral thesis.” Advisor: Name.</p>
+      </div>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">M.Sc. / B.Sc. in Field</span><span class="entry-meta">Year – Year</span></div>
+        <div class="entry-sub">University Name, City, Country</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Academic Appointments</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Position — Department, University</span><span class="entry-meta">Year – Present</span></div>
+      </div>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Previous Position — Department, University</span><span class="entry-meta">Year – Year</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Publications</h2>
+      <ol>
+        <li>Author A, Author B, <strong>Your Name</strong>. “Paper title.” <em>Venue</em>, Year.</li>
+        <li>Author A, <strong>Your Name</strong>. “Another paper title.” <em>Venue</em>, Year.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Talks &amp; Conferences</h2>
+      <ul>
+        <li>“Talk title,” Conference Name, City, Year.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Teaching</h2>
+      <ul>
+        <li>Course Name (Level), University, Year.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Awards &amp; Grants</h2>
+      <ul>
+        <li>Award or grant name, Organisation, Year.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Service &amp; Skills</h2>
+      <p><strong>Service:</strong> reviewer, committee, outreach.</p>
+      <p><strong>Technical skills:</strong> ...</p>
+    </section>
+  </div>
+</body>
+</html>

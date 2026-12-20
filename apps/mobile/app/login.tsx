@@ -29,7 +29,7 @@ export default function LoginScreen() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
-          <Text style={styles.title}>CVgood</Text>
+          <Text style={styles.title}>CV Plus</Text>
           <Text style={styles.subtitle}>
             {mode === "login" ? "Sign in to your document workspace." : "Create an account."}
           </Text>

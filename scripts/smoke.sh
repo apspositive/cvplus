@@ -9,11 +9,18 @@ cd "$ROOT"
 
 API="http://127.0.0.1:4000/api"
 PY="${ROOT}/services/converter/.venv/bin/python"
+if [ ! -x "$PY" ] && [ -x "${ROOT}/services/converter/.venv-build/bin/python" ]; then
+  PY="${ROOT}/services/converter/.venv-build/bin/python"
+fi
 JAR_CAND=/tmp/cvgood-smoke-cand.jar
 JAR_HR=/tmp/cvgood-smoke-hr.jar
 
 echo "==> Starting services"
-(cd services/converter && exec .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000) &>/tmp/cvgood-smoke-conv.log &
+if [ -x services/converter/.venv/bin/uvicorn ]; then
+  (cd services/converter && exec .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000) &>/tmp/cvgood-smoke-conv.log &
+else
+  (cd services/converter && exec .venv-build/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &>/tmp/cvgood-smoke-conv.log &
+fi
 CONV_PID=$!
 (cd apps/api && exec env DATA_DIR="$ROOT/data" CONVERTER_URL="http://127.0.0.1:8000" SEED_DEMO=true npm run start) &>/tmp/cvgood-smoke-api.log &
 API_PID=$!

@@ -2,8 +2,8 @@
  * Theme management for the web app.
  *
  * The palettes live in `@cvgood/design-tokens` and are mirrored as static CSS
- * custom properties in `styles.css` under `:root` (dark/teal) and
- * `:root[data-theme="light"]` (light/pistachio). This module owns the *state*:
+ * custom properties in `@cvgood/ui`'s stylesheet under `:root` (dark/navy) and
+ * `:root[data-theme="light"]` (light/blue-tinted). This module owns the *state*:
  *
  * - preference is persisted in localStorage (`cvgood.theme`): "light" | "dark" | "auto"
  * - "auto" follows the OS via `prefers-color-scheme` and reacts to live changes

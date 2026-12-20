@@ -111,6 +111,62 @@ describe("projects API", () => {
     vi.restoreAllMocks();
   });
 
+  it("exports html projects as self-contained styled documents with print settings", async () => {
+    const project = await request(app).post("/api/projects").send({ name: "Styled HTML", format: "html" }).expect(201);
+
+    const plain = await request(app).get(`/api/projects/${project.body.id}/export?format=html`).expect(200);
+    expect(plain.text).toContain("<!doctype html>");
+    expect(plain.text).toContain("<style>");
+    expect(plain.text).toContain("@page { size: A4; margin: 15mm; }");
+    expect(plain.text).not.toContain("data-cvplus-print");
+
+    const printRes = await request(app)
+      .get(`/api/projects/${project.body.id}/export?format=html&print=true&paper=letter&orientation=landscape&pages=2`)
+      .expect(200);
+    expect(printRes.text).toContain('data-cvplus-print="true"');
+    expect(printRes.text).toContain("@page { size: Letter landscape; }");
+    expect(printRes.text).toContain("zoom: 0.9");
+    // The document's own CSS is preserved after the injected print styles.
+    expect(printRes.text).toContain("@page { size: A4; margin: 15mm; }");
+  });
+
+  it("returns styled previews for HTML, converted and offline documents", async () => {
+    // HTML documents preview directly (with inline styles, no converter).
+    const htmlProject = await request(app).post("/api/projects").send({ name: "HTML CV", format: "html" }).expect(201);
+    const htmlPreview = await request(app).get(`/api/projects/${htmlProject.body.id}/preview`).expect(200);
+    expect(htmlPreview.body.format).toBe("html");
+    expect(htmlPreview.body.html).toContain("<!doctype html>");
+    expect(htmlPreview.body.html).toContain("<style>");
+
+    // Markdown/LaTeX previews convert to standalone HTML (paper theme).
+    const { converterClient } = await import("../src/converter");
+    const convertSpy = vi
+      .spyOn(converterClient, "convert")
+      .mockResolvedValue({ format: "html", content: "<!doctype html><html><body><h1>CV</h1></body></html>", warnings: [] });
+    const mdProject = await request(app).post("/api/projects").send({ name: "MD CV" }).expect(201);
+    const mdPreview = await request(app).get(`/api/projects/${mdProject.body.id}/preview`).expect(200);
+    expect(convertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: "markdown",
+        to: "html",
+        options: { standalone: true, theme: "paper" },
+      }),
+    );
+    expect(mdPreview.body.html).toContain("<h1>CV</h1>");
+    vi.restoreAllMocks();
+
+    // Offline converter → locally rendered, styled fallback preview (not raw text).
+    const fallback = await request(app).get(`/api/projects/${mdProject.body.id}/preview`).expect(200);
+    expect(fallback.body.warning).toContain("converter offline");
+    expect(fallback.body.html).toContain("<!doctype html>");
+    expect(fallback.body.html).toContain("<style>");
+    expect(fallback.body.html).toContain("<h1>MD CV</h1>");
+    expect(fallback.body.html).toContain("<p>Start writing your document here.</p>");
+    expect(fallback.body.html).not.toContain("<pre>");
+
+    await request(app).get("/api/projects/does-not-exist/preview").expect(404);
+  });
+
   it("lists projects sorted by updatedAt desc", async () => {
     const a = await request(app).post("/api/projects").send({ name: "First" }).expect(201);
     await new Promise((r) => setTimeout(r, 5));

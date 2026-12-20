@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "@cvgood/ui";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 import { useResizableColumn } from "../columns";
 
 /** In-app messaging between users (candidates and HRs). */
@@ -11,6 +12,7 @@ export default function MessagesPage() {
   const loadConversations = useStore((s) => s.loadConversations);
   const openThread = useStore((s) => s.openThread);
   const sendReplyMessage = useStore((s) => s.sendReplyMessage);
+  const { t } = useI18n();
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -57,7 +59,7 @@ export default function MessagesPage() {
   const otherParticipant = (convId: string) => {
     const conv = conversations.find((c) => c.id === convId);
     if (!conv || !user) return { name: "Unknown", role: "" };
-    return conv.participants.find((p) => p.id !== user.id) ?? { name: "Unknown", role: "" };
+    return conv.participants.find((p) => p.id !== user.id) ?? { name: t("messages.unknown"), role: "" };
   };
 
   const currentOther = activeId ? otherParticipant(activeId) : null;
@@ -67,11 +69,11 @@ export default function MessagesPage() {
     <div className="messages-page">
       <aside className="conv-list" style={list.width != null ? { width: list.width } : undefined}>
         <header className="page-header">
-          <h1 className="page-title">Messages</h1>
+          <h1 className="page-title">{t("messages.title")}</h1>
         </header>
         {conversations.length === 0 && (
           <p className="empty-hint">
-            No conversations yet. HRs can message you from their search once you publish a CV.
+            {t("messages.empty")}
           </p>
         )}
         {conversations.map((conv) => {
@@ -101,13 +103,13 @@ export default function MessagesPage() {
       <section className="thread">
         {!active ? (
           <div className="pane-empty">
-            <p>Select a conversation.</p>
+            <p>{t("messages.select")}</p>
           </div>
         ) : (
           <>
             <header className="thread-head">
-              <span className="thread-title">{currentOther?.name ?? "Conversation"}</span>
-              {active.unread > 0 && <span className="badge badge-unread">{active.unread} unread</span>}
+              <span className="thread-title">{currentOther?.name ?? t("messages.conversation")}</span>
+              {active.unread > 0 && <span className="badge badge-unread">{t("messages.unread", { count: active.unread })}</span>}
             </header>
             <div className="thread-messages">
               {thread?.messages.map((m) => {
@@ -117,7 +119,7 @@ export default function MessagesPage() {
                     <pre className="msg-text">{m.text}</pre>
                     <span className="muted msg-time">
                       {new Date(m.createdAt).toLocaleString()}
-                      {mine && m.readAt && " · read"}
+                      {mine && m.readAt && ` · ${t("messages.read")}`}
                     </span>
                   </div>
                 );
@@ -129,7 +131,7 @@ export default function MessagesPage() {
                 rows={2}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Type a message… (Enter to send)"
+                placeholder={t("messages.type-placeholder")}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -138,7 +140,7 @@ export default function MessagesPage() {
                 }}
               />
               <button className="btn btn-primary" disabled={busy || !draft.trim()} onClick={() => void send()}>
-                Send
+                {t("messages.send")}
               </button>
             </footer>
           </>

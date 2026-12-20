@@ -91,6 +91,72 @@ describe("PDF import (extract -> structured markdown)", () => {
     expect(file.body.content).toContain("## Work Experience");
   });
 
+  it("keeps link targets (label + URI) in the stored markdown and preserves the original PDF", async () => {
+    // Extraction of an independent PDF surfaces each link target next to its
+    // label (the URI is not extractable text on its own). The import must not
+    // drop those targets while structuring, and the original bytes must stay.
+    const extracted = [
+      "Jordan Example",
+      "Portfolio: My Portfolio (https://jordan.example.com/work)",
+      "Email: Send me a message (jordan@example.com)",
+      "EXPERIENCE",
+      "Wrote a popular library (https://github.com/jordan/micro-lib) used by many teams.",
+      "SKILLS",
+      "See skills page (https://jordan.example.com/skills?x=1) for details.",
+    ].join("\n");
+    const structured = [
+      "# Jordan Example",
+      "",
+      "- Portfolio: My Portfolio (https://jordan.example.com/work)",
+      "- Email: Send me a message (jordan@example.com)",
+      "",
+      "## Experience",
+      "- Wrote a popular library (https://github.com/jordan/micro-lib) used by many teams.",
+      "",
+      "## Skills",
+      "- See skills page (https://jordan.example.com/skills?x=1) for details.",
+    ].join("\n");
+    const extractSpy = vi
+      .spyOn(converterClient, "extractText")
+      .mockResolvedValue({ text: extracted, warnings: [] });
+    const structureSpy = vi
+      .spyOn(converterClient, "textToMarkdown")
+      .mockResolvedValue({ content: structured, warnings: [] });
+    vi.spyOn(converterClient, "tags").mockResolvedValue({ tags: [] });
+    vi.spyOn(converterClient, "parse").mockResolvedValue({
+      format: "markdown",
+      nodes: [],
+      stats: { words: 0, chars: 0, lines: 0, sections: 0 },
+      warnings: [],
+    });
+
+    const pdfBytes = Buffer.from("%PDF-1.4 independent pdf bytes");
+    const project = (await agent.post("/api/projects").send({ name: "Link Import" }).expect(201)).body;
+    const res = await agent
+      .post(`/api/projects/${project.id}/import`)
+      .attach("file", pdfBytes, "jordan.pdf")
+      .field("targetFormat", "markdown")
+      .expect(201);
+
+    expect(extractSpy).toHaveBeenCalledTimes(1);
+    // The heuristic structurer receives the link-surfaced text unchanged.
+    expect(structureSpy).toHaveBeenCalledWith(extracted);
+    const file = await agent.get(`/api/projects/${project.id}/files/jordan.md`).expect(200);
+    for (const uri of [
+      "https://jordan.example.com/work",
+      "jordan@example.com",
+      "https://github.com/jordan/micro-lib",
+      "https://jordan.example.com/skills?x=1",
+    ]) {
+      expect(file.body.content).toContain(uri);
+    }
+    expect(file.body.content).toContain("My Portfolio (https://jordan.example.com/work)");
+    expect(file.body.content).toContain("popular library (https://github.com/jordan/micro-lib)");
+    // The original PDF is kept in originals/ so the source stays untouched.
+    const originals = (res.body.files as Array<{ path: string }>).filter((f) => f.path.startsWith("originals/"));
+    expect(originals.some((f) => f.path.endsWith("jordan.pdf"))).toBe(true);
+  });
+
   it("converts the structured markdown to the requested target format", async () => {
     vi.spyOn(converterClient, "extractText").mockResolvedValue({ text: CV_TEXT, warnings: [] });
     vi.spyOn(converterClient, "textToMarkdown").mockResolvedValue({ content: CV_MD, warnings: [] });

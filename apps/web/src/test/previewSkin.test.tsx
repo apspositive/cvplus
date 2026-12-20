@@ -57,7 +57,7 @@ describe("previewSkin module", () => {
     expect(previewSkinCss("auto")).toBe("");
     expect(previewSkinCss("paper")).toContain("background:#ffffff !important");
     expect(previewSkinCss("sepia")).toContain("background:#f4ecd8 !important");
-    expect(previewSkinCss("dark")).toContain("background:#0f1616 !important");
+    expect(previewSkinCss("dark")).toContain("background:#0b1c33 !important");
     for (const skin of ["paper", "sepia", "dark"] as const) {
       const css = previewSkinCss(skin);
       expect(css).toContain("!important");
@@ -82,10 +82,10 @@ describe("previewSkin module", () => {
   });
 
   it("resolves the iframe background per skin", () => {
-    expect(previewSkinBg("auto", "dark")).toBe("#0f1616");
-    expect(previewSkinBg("auto", "light")).toBe("#f4f8ee");
+    expect(previewSkinBg("auto", "dark")).toBe("#0b1c33");
+    expect(previewSkinBg("auto", "light")).toBe("#f2f7fd");
     expect(previewSkinBg("paper", "dark")).toBe("#ffffff");
     expect(previewSkinBg("sepia", "dark")).toBe("#f4ecd8");
-    expect(previewSkinBg("dark", "light")).toBe("#0f1616");
+    expect(previewSkinBg("dark", "light")).toBe("#0b1c33");
   });
 });

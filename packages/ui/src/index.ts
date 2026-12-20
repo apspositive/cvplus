@@ -5,6 +5,8 @@ export type { BadgeProps, BadgeVariant } from "./components/Badge";
 export { default as Chip } from "./components/Chip";
 export type { ChipProps } from "./components/Chip";
 export { default as Logo } from "./components/Logo";
+export { default as Icon } from "./components/Icon";
+export type { IconName, IconProps } from "./components/Icon";
 export { default as ResizeHandle } from "./components/ResizeHandle";
 export type { ResizeHandleProps } from "./components/ResizeHandle";
 export { contrastRatio, wcagAA, hexLuminance, blend } from "./contrast";

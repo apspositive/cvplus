@@ -15,8 +15,10 @@ CVgood is multi-role: **candidates** store and edit their documents/CVs,
 - **Registration** — the very first account ever created becomes an admin;
   every other registration is a candidate. Admins promote/demote users via
   `PATCH /api/admin/users/:id`.
-- **Demo accounts** are seeded when the user store is empty and `SEED_DEMO`
-  is on (default in dev):
+- **Demo accounts** are seeded when `SEED_DEMO` is on (default in dev and
+  desktop). Missing accounts are created and existing demo records are
+  repaired in place if their password, role or name drifted from the
+  advertised credentials:
   - `candidate@cvgood.dev` / `candidate123`
   - `hr@cvgood.dev` / `hr123456`
   - `admin@cvgood.dev` / `admin123`

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Icon } from "@cvgood/ui";
 import { exportProject, type ExportFormat } from "../api/client";
 import { setExportOptions, useExportOptions } from "../exportOptions";
 import PrintOptionsMenu from "./PrintOptionsMenu";
@@ -34,7 +35,8 @@ export default function ExportMenu({ projectId, onPreview }: Props) {
   return (
     <div className="menu-wrap">
       <button className="btn btn-sm" onClick={() => setOpen((v) => !v)} aria-haspopup="menu">
-        Export ▾
+        Export
+        <Icon name="chevron-down" size={12} />
       </button>
       {open && (
         <>

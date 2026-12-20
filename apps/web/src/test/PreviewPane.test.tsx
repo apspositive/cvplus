@@ -142,8 +142,8 @@ describe("PreviewPane style menu", () => {
     expect(localStorage.getItem(KEY)).toBe("dark");
     const src = iframe().getAttribute("srcdoc") ?? "";
     expect(src).toContain('data-preview-skin="dark"');
-    expect(src).toContain("background:#0f1616 !important");
-    expect(iframe().style.background).toBe("rgb(15, 22, 22)");
+    expect(src).toContain("background:#0b1c33 !important");
+    expect(iframe().style.background).toBe("rgb(11, 28, 51)");
   });
 
   it("switches between skins and back to 'Follow app theme' (no re-conversion needed)", async () => {
@@ -162,6 +162,44 @@ describe("PreviewPane style menu", () => {
     await user.click(screen.getByRole("menuitemradio", { name: /Follow app theme/ }));
     expect(iframe().getAttribute("srcdoc")).not.toContain("data-preview-skin");
     expect(localStorage.getItem(KEY)).toBe("auto");
+  });
+
+  it("keeps a styled HTML template's own CSS under the default paper skin", () => {
+    const htmlDoc = `<!doctype html><html><head><style>.page{color:#0f766e;display:grid}</style></head><body><div class="page"><h1>CV</h1></div></body></html>`;
+    useStore.setState({
+      current: {
+        ...CURRENT,
+        meta: { ...CURRENT.meta, format: "html", mainFile: "index.html" },
+      },
+      currentFile: { path: "index.html", name: "index.html", size: 100, updatedAt: "2026-01-01T00:00:00.000Z" },
+      previewHtml: htmlDoc,
+    });
+    render(<PreviewPane />);
+    const src = iframe().getAttribute("srcdoc") ?? "";
+    // The template's own styling is preserved …
+    expect(src).toContain(".page{color:#0f766e;display:grid}");
+    // … and the neutral paper skin is not injected over it.
+    expect(src).not.toContain('data-preview-skin="paper"');
+    expect(src).not.toContain("h1,h2,h3,h4,h5,h6{color:");
+  });
+
+  it("renders PDF files in the built-in read-only PDF viewer", () => {
+    useStore.setState({
+      current: {
+        ...CURRENT,
+        files: [
+          ...CURRENT.files,
+          { path: "originals/cv.pdf", name: "cv.pdf", size: 2048, updatedAt: "2026-01-01T00:00:00.000Z" },
+        ],
+      },
+      currentFile: { path: "originals/cv.pdf", name: "cv.pdf", size: 2048, updatedAt: "2026-01-01T00:00:00.000Z" },
+      content: "",
+      previewHtml: null,
+    });
+    render(<PreviewPane />);
+    const frame = screen.getByTitle("PDF preview — cv.pdf") as HTMLIFrameElement;
+    expect(frame.getAttribute("src")).toBe("/api/raw/originals/cv.pdf");
+    expect(screen.queryByTitle("Preview")).not.toBeInTheDocument();
   });
 
   it("offers 'Color paper' — white paper that keeps the document's colors", async () => {

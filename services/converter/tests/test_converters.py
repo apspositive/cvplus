@@ -74,12 +74,12 @@ def test_wrap_document_html_embeds_styles_and_title():
 def test_document_css_mirrors_app_themes():
     dark_css = fallback.document_css("dark")
     light_css = fallback.document_css("light")
-    # Exact app token colors (dark teal / light pistachio).
-    assert "background:#0f1616" in dark_css
-    assert "color:#e6efee" in dark_css
-    assert "background:#f4f8ee" in light_css
-    assert "color:#24301f" in light_css
-    assert "#14b8a6" in dark_css and "#466e24" in light_css
+    # Exact app token colors (dark navy / light blue-tinted).
+    assert "background:#071426" in dark_css
+    assert "color:#e8f1fb" in dark_css
+    assert "background:#f2f7fd" in light_css
+    assert "color:#10243d" in light_css
+    assert "#6cb6ff" in dark_css and "#1b63b8" in light_css
     # The app font stack, radii and paddings are reused.
     assert "system-ui,-apple-system" in dark_css
     assert "border-radius:8px" in dark_css
@@ -92,7 +92,7 @@ def test_document_css_preview_skins_paper_and_sepia():
     sepia_css = fallback.document_css("sepia")
     assert "background:#ffffff" in paper_css
     assert "color:#1f2937" in paper_css
-    assert "#0f766e" in paper_css  # paper accent
+    assert "#1b63b8" in paper_css  # paper accent
     assert "background:#f4ecd8" in sepia_css
     assert "color:#5b4636" in sepia_css
     assert "#9a6b1f" in sepia_css  # sepia accent
@@ -100,7 +100,7 @@ def test_document_css_preview_skins_paper_and_sepia():
     assert "color-scheme:light" in paper_css
     assert "color-scheme:light" in sepia_css
     # Unknown themes fall back to dark.
-    assert "background:#0f1616" in fallback.document_css("neon")
+    assert "background:#071426" in fallback.document_css("neon")
 
 
 def test_document_css_print_options():
@@ -144,8 +144,8 @@ def test_wrap_document_latex_print_options():
 def test_wrap_document_html_theme_tints_the_logo():
     dark_doc = fallback.wrap_document_html("<p>x</p>")
     light_doc = fallback.wrap_document_html("<p>x</p>", theme="light")
-    assert 'fill="#14b8a6"' in dark_doc
-    assert 'fill="#466e24"' in light_doc
+    assert 'fill="#6cb6ff"' in dark_doc
+    assert 'fill="#1b63b8"' in light_doc
 
 
 def test_wrap_document_latex_preamble():
@@ -159,11 +159,11 @@ def test_wrap_document_latex_preamble():
 def test_wrap_document_latex_theme_palette():
     dark_doc = fallback.wrap_document_latex("x", theme="dark")
     light_doc = fallback.wrap_document_latex("x", theme="light")
-    assert "\\pagecolor{cvbg}" in dark_doc and "HTML}{0F1616}" in dark_doc
+    assert "\\pagecolor{cvbg}" in dark_doc and "HTML}{071426}" in dark_doc
     assert "\\color{cvtext}" in dark_doc
-    assert "HTML}{F4F8EE}" in light_doc
+    assert "HTML}{F2F7FD}" in light_doc
     # The fragment color (headings/links) is the theme accent.
-    assert "HTML}{14B8A6}" in dark_doc and "HTML}{466E24}" in light_doc
+    assert "HTML}{6CB6FF}" in dark_doc and "HTML}{1B63B8}" in light_doc
     assert "\\titleformat*{\\section}{\\Large\\bfseries\\color{cvaccent}}" in dark_doc
 
 
@@ -172,7 +172,7 @@ def test_wrap_document_latex_preview_skin_palettes():
     paper_doc = fallback.wrap_document_latex("x", theme="paper")
     sepia_doc = fallback.wrap_document_latex("x", theme="sepia")
     assert "HTML}{FFFFFF}" in paper_doc and "HTML}{1F2937}" in paper_doc
-    assert "HTML}{0F766E}" in paper_doc
+    assert "HTML}{1B63B8}" in paper_doc
     assert "HTML}{F4ECD8}" in sepia_doc and "HTML}{5B4636}" in sepia_doc
     assert "HTML}{9A6B1F}" in sepia_doc
 
@@ -184,17 +184,17 @@ def test_color_paper_theme_keeps_the_documents_colors():
     css = fallback.document_css("color-paper")
     assert "background:#ffffff" in css
     assert "color:#1f2937" in css
-    assert "#466e24" in css  # the light theme's green accent — colors kept
+    assert "#1b63b8" in css  # the light theme's blue accent — colors kept
     assert "color-scheme:light" in css
 
     latex = fallback.wrap_document_latex("x", theme="color-paper")
     assert "HTML}{FFFFFF}" in latex
-    assert "HTML}{466E24}" in latex
+    assert "HTML}{1B63B8}" in latex
 
     from app.pdf import _pdf_palette
 
     palette = _pdf_palette("color-paper")
-    assert palette["bg"] == "#ffffff" and palette["accent"] == "#466e24"
+    assert palette["bg"] == "#ffffff" and palette["accent"] == "#1b63b8"
     # The reportlab fallback also resolves the other preview skins (it used to
     # silently fall back to dark).
     assert _pdf_palette("paper")["bg"] == "#ffffff"
@@ -216,6 +216,23 @@ def test_latex_to_markdown_via_fallback():
 def test_html_to_markdown_via_library():
     md = fallback.html_to_markdown("<h2>Y</h2>\n\n<p>body</p>\n")
     assert "## Y" in md
+
+
+def test_full_html_document_keeps_styles_and_gets_print_settings():
+    html = (
+        "<!doctype html><html><head><style>.page{display:grid;grid-template-columns:30% 70%}</style></head>"
+        "<body><div class=\"page\"><h1>CV</h1><p>Hello</p></div></body></html>"
+    )
+    assert fallback.is_full_html_document(html) is True
+    assert fallback.is_full_html_document("<h1>fragment</h1>") is False
+    # No print settings: untouched.
+    assert fallback.inject_html_print_css(html) == html
+    out = fallback.inject_html_print_css(html, {"paperSize": "a5", "orientation": "landscape", "pages": 2})
+    assert 'data-cvplus-print="true"' in out
+    assert "@page { size: A5 landscape; }" in out
+    assert "zoom: 0.9" in out
+    assert ".page{display:grid;grid-template-columns:30% 70%}" in out
+    assert out.index("data-cvplus-print") < out.index("</head>")
 
 
 def test_pdf_generation_reportlab():
@@ -267,6 +284,27 @@ def test_pdf_generation_print_paper_and_orientation():
     # A5 portrait is 420x595pt, so landscape swaps the dimensions.
     assert round(float(box.width)) == 595
     assert round(float(box.height)) == 420
+
+
+def test_pdf_generation_from_html_template_keeps_content():
+    import io
+
+    import pypdf
+
+    html = (
+        "<!doctype html><html><head><style>.page{color:#0f766e}</style></head>"
+        "<body><div class=\"page\"><h1>Template CV</h1><p>Styled body text.</p></div></body></html>"
+    )
+    pdf, warnings = generate_pdf(html, "html")
+    assert pdf.startswith(b"%PDF")
+    reader = pypdf.PdfReader(io.BytesIO(pdf))
+    text = "\n".join((p.extract_text() or "") for p in reader.pages)
+    assert "Template CV" in text
+    assert "Styled body text." in text
+    # CSS must never leak into the rendered text.
+    assert "grid-template-columns" not in text
+    assert "color:#0f766e" not in text
+    assert warnings
 
 
 def test_to_html_routing():

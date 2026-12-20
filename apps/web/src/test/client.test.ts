@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   commitChanges,
+  exportProject,
   exportUrl,
+  fetchExportHtml,
   getChanges,
   imageRawUrl,
   importFile,
@@ -58,6 +60,50 @@ describe("api client", () => {
     });
     expect(url).toContain("print=true&paper=a5&orientation=landscape&pages=2");
     expect(url).toContain("format=pdf");
+  });
+
+  it("fetchExportHtml returns the styled HTML export text", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => "<!doctype html><html><style>.cv{}</style></html>",
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const html = await fetchExportHtml("p1");
+    expect(html).toContain("<style>.cv{}</style>");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/projects/p1/export?format=html"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("exportProject prints styled HTML to PDF through the desktop bridge", async () => {
+    const printPdf = vi.fn().mockResolvedValue({ saved: true, path: "/tmp/cv.pdf" });
+    (window as unknown as { cvplus?: unknown }).cvplus = { isDesktop: true, printPdf };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: (name: string) => (name.toLowerCase() === "content-disposition" ? 'attachment; filename="my-cv.html"' : null) },
+      text: async () => "<!doctype html><html><body><h1>CV</h1></body></html>",
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const print = { enabled: true, paperSize: "a5" as const, orientation: "landscape" as const, pages: 2 };
+    try {
+      exportProject("p1", "pdf", print);
+      await vi.waitFor(() => expect(printPdf).toHaveBeenCalledTimes(1));
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/format=html.*print=true&paper=a5&orientation=landscape&pages=2/),
+        expect.anything(),
+      );
+      expect(printPdf).toHaveBeenCalledWith({
+        html: "<!doctype html><html><body><h1>CV</h1></body></html>",
+        filename: "my-cv.pdf",
+        print,
+      });
+    } finally {
+      delete (window as unknown as { cvplus?: unknown }).cvplus;
+    }
   });
 
   it("listProjects returns an array of ProjectMeta", async () => {
@@ -257,6 +303,66 @@ describe("api client", () => {
     const body = fetchMock.mock.calls[0][1].body as FormData;
     expect(body.getAll("files")).toHaveLength(2);
     expect(body.get("targetFormat")).toBe("markdown");
+  });
+
+  it("downloadFile relays the server export warning as a window event", async () => {
+    const warning = "Images were not embedded in this PDF (reportlab fallback)";
+    const headers = new Map([["x-export-warning", encodeURIComponent(warning)]]);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null },
+      blob: async () => new Blob(["%PDF-1.4"]),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
+    const received: string[] = [];
+    const listener = (e: Event) => received.push((e as CustomEvent<string>).detail);
+    window.addEventListener("cvplus:export-warning", listener);
+    try {
+      await import("../api/client").then((m) => m.downloadFile("/api/projects/p1/export?format=pdf"));
+      expect(received).toEqual([warning]);
+    } finally {
+      window.removeEventListener("cvplus:export-warning", listener);
+    }
+  });
+
+  it("downloadFile always names the download so the tab is not navigated to the blob", async () => {
+    const headers = new Map([
+      ["content-disposition", 'attachment; filename="warning-e2e.pdf"'],
+      ["x-export-warning", encodeURIComponent("fallback")],
+    ]);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null },
+      blob: async () => new Blob(["%PDF-1.4"]),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    const revoke = vi.fn();
+    URL.revokeObjectURL = revoke;
+    // Intercept the synthetic anchor click to inspect what is downloaded.
+    let clicked: HTMLAnchorElement | null = null;
+    const realClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      clicked = this;
+    };
+    try {
+      await import("../api/client").then((m) => m.downloadFile("/api/projects/p1/export?format=pdf"));
+    } finally {
+      HTMLAnchorElement.prototype.click = realClick;
+    }
+    expect(clicked).not.toBeNull();
+    // Without `download`, the browser navigates the tab to the blob URL
+    // (unmounting the app and losing the export-warning toast).
+    expect(clicked!.getAttribute("download")).toBe("warning-e2e.pdf");
+    expect(clicked!.rel).toBe("noopener");
+    // The object URL is revoked after the click has been processed.
+    expect(revoke).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(revoke).toHaveBeenCalledWith("blob:test");
   });
 });
 

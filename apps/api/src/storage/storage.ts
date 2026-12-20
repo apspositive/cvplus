@@ -58,19 +58,41 @@ function resolveProjectPath(id: string, relPath: string): string {
 /* Metadata                                                            */
 /* ------------------------------------------------------------------ */
 
+function normalizeMeta(raw: Partial<ProjectMeta>): ProjectMeta {
+  return {
+    ...(raw as ProjectMeta),
+    ownerId: raw.ownerId ?? "",
+    tags: raw.tags ?? [],
+    published: raw.published === true,
+    publishedAt: raw.publishedAt ?? null,
+    starred: raw.starred === true,
+    folder: normalizeFolder(raw.folder),
+    templateId: raw.templateId ?? null,
+    trashedAt: raw.trashedAt ?? null,
+    shareToken: raw.shareToken ?? null,
+    sharedAt: raw.sharedAt ?? null,
+  };
+}
+
+/** Normalize a document folder path ("Work/2026"); empty/null means root. */
+export function normalizeFolder(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const segments = value
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((s) => s.trim().slice(0, 64))
+    .filter((s) => s !== "" && s !== "." && s !== ".." && !s.includes("\0"));
+  if (segments.length === 0) return null;
+  return segments.slice(0, 8).join("/");
+}
+
 export function loadProjectMeta(id: string): ProjectMeta {
   const metaPath = path.join(projectDir(id), "project.json");
   if (!fs.existsSync(metaPath)) throw new HttpError(404, `Project not found: ${id}`);
   try {
     const raw = JSON.parse(fs.readFileSync(metaPath, "utf8")) as Partial<ProjectMeta>;
     // Defaults for legacy projects created before auth/ownership existed.
-    return {
-      ...(raw as ProjectMeta),
-      ownerId: raw.ownerId ?? "",
-      tags: raw.tags ?? [],
-      published: raw.published === true,
-      publishedAt: raw.publishedAt ?? null,
-    };
+    return normalizeMeta(raw);
   } catch {
     throw new HttpError(500, `Corrupt project metadata for ${id}`);
   }
@@ -91,7 +113,7 @@ function touchProject(id: string, meta?: ProjectMeta): void {
 /* Project CRUD                                                        */
 /* ------------------------------------------------------------------ */
 
-export function listProjects(archived?: boolean, ownerId?: string): ProjectMeta[] {
+export function listProjects(archived?: boolean, ownerId?: string, trashed = false): ProjectMeta[] {
   if (!fs.existsSync(PROJECTS_DIR)) return [];
   const out: ProjectMeta[] = [];
   for (const entry of fs.readdirSync(PROJECTS_DIR)) {
@@ -99,15 +121,15 @@ export function listProjects(archived?: boolean, ownerId?: string): ProjectMeta[
     if (!fs.existsSync(metaPath)) continue;
     try {
       const raw = JSON.parse(fs.readFileSync(metaPath, "utf8")) as Partial<ProjectMeta>;
-      const meta: ProjectMeta = {
-        ...(raw as ProjectMeta),
-        ownerId: raw.ownerId ?? "",
-        tags: raw.tags ?? [],
-        published: raw.published === true,
-        publishedAt: raw.publishedAt ?? null,
-      };
+      const meta = normalizeMeta(raw);
       if (ownerId && meta.ownerId !== ownerId) continue;
-      if (archived === undefined || meta.archived === archived) out.push(meta);
+      if (trashed) {
+        // Trash view: every soft-deleted document, regardless of archive state.
+        if (meta.trashedAt) out.push(meta);
+      } else {
+        if (meta.trashedAt) continue;
+        if (archived === undefined || meta.archived === archived) out.push(meta);
+      }
     } catch {
       // skip corrupt project dirs
     }
@@ -127,33 +149,54 @@ export function normalizeFormat(format?: string): DocFormat {
   throw new HttpError(400, `Unsupported format: ${format}`);
 }
 
-function templateMainFile(format: DocFormat, name: string): { mainFile: string; content: string } {
+function templateMainFile(format: DocFormat, name: string, customContent?: string): { mainFile: string; content: string } {
   switch (format) {
     case "latex":
       return {
         mainFile: "main.tex",
-        content: "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\nHello.\n\\end{document}\n",
+        content:
+          customContent ?? "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\nHello.\n\\end{document}\n",
       };
     case "html":
       return {
         mainFile: "index.html",
         content:
-          `<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <title>${name}</title>\n` +
-          `</head>\n<body>\n  <h1>${name}</h1>\n  <p>Start writing your document here.</p>\n</body>\n</html>\n`,
+          customContent ??
+          (`<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <title>${name}</title>\n` +
+            `  <style>\n` +
+            `    @page { size: A4; margin: 15mm; }\n` +
+            `    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #1f2937; background: #fff; }\n` +
+            `    h1 { margin: 0 0 0.25rem; font-size: 22pt; color: #0f172a; }\n` +
+            `    h2 { margin: 1rem 0 0.4rem; padding-bottom: 0.2rem; border-bottom: 1px solid #cbd5e1; font-size: 10.5pt; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; }\n` +
+            `    p { margin: 0.4rem 0; }\n` +
+            `    ul { margin: 0.25rem 0 0; padding-left: 1.15rem; }\n` +
+            `    li { margin: 0.12rem 0; }\n` +
+            `  </style>\n` +
+            `</head>\n<body>\n  <h1>${name}</h1>\n  <p>Start writing your document here.</p>\n</body>\n</html>\n`),
       };
     default:
-      return { mainFile: "main.md", content: `# ${name}\n\nStart writing your document here.\n` };
+      return { mainFile: "main.md", content: customContent ?? `# ${name}\n\nStart writing your document here.\n` };
   }
 }
 
-export function createProject(input: { name: string; format?: string; ownerId: string }): ProjectMeta {
+export function createProject(input: {
+  name: string;
+  format?: string;
+  ownerId: string;
+  /** Optional catalogue folder path (null/empty = root). */
+  folder?: string | null;
+  /** Optional template content/format (e.g. a CV template from templates.ts). */
+  template?: { format: DocFormat; content: string };
+  /** Pre-installed template id this project was created from. */
+  templateId?: string | null;
+}): ProjectMeta {
   const name = (input.name ?? "").trim();
   if (!name) throw new HttpError(400, "Project name is required");
-  const format = normalizeFormat(input.format);
+  const format = input.template ? input.template.format : normalizeFormat(input.format);
   const id = newId();
   const dir = projectDir(id);
   fs.mkdirSync(path.join(dir, "files"), { recursive: true });
-  const template = templateMainFile(format, name);
+  const template = templateMainFile(format, name, input.template?.content);
   fs.writeFileSync(path.join(dir, "files", template.mainFile), template.content);
   const now = new Date().toISOString();
   const meta: ProjectMeta = {
@@ -167,6 +210,12 @@ export function createProject(input: { name: string; format?: string; ownerId: s
     tags: [],
     published: false,
     publishedAt: null,
+    starred: false,
+    folder: normalizeFolder(input.folder),
+    templateId: input.templateId ?? null,
+    trashedAt: null,
+    shareToken: null,
+    sharedAt: null,
     createdAt: now,
     updatedAt: now,
     stats: null,
@@ -175,10 +224,18 @@ export function createProject(input: { name: string; format?: string; ownerId: s
   return meta;
 }
 
-export function updateProject(
-  id: string,
-  patch: { name?: string; description?: string; archived?: boolean; commitMode?: CommitMode },
-): ProjectMeta {
+export interface UpdateProjectPatch {
+  name?: string;
+  description?: string;
+  archived?: boolean;
+  commitMode?: CommitMode;
+  starred?: boolean;
+  folder?: string | null;
+  /** Soft-delete toggle: true moves to Trash, false restores from Trash. */
+  trashed?: boolean;
+}
+
+export function updateProject(id: string, patch: UpdateProjectPatch): ProjectMeta {
   const meta = getProject(id);
   if (patch.name !== undefined) {
     const name = patch.name.trim();
@@ -188,6 +245,11 @@ export function updateProject(
   if (patch.description !== undefined) meta.description = patch.description;
   if (patch.archived !== undefined) meta.archived = patch.archived;
   if (patch.commitMode !== undefined) meta.commitMode = patch.commitMode;
+  if (patch.starred !== undefined) meta.starred = patch.starred;
+  if (patch.folder !== undefined) meta.folder = normalizeFolder(patch.folder);
+  if (patch.trashed !== undefined) {
+    meta.trashedAt = patch.trashed ? meta.trashedAt ?? new Date().toISOString() : null;
+  }
   meta.updatedAt = new Date().toISOString();
   saveProjectMeta(meta);
   return meta;
@@ -197,6 +259,46 @@ export function deleteProject(id: string): void {
   const dir = projectDir(id);
   if (!fs.existsSync(dir)) throw new HttpError(404, `Project not found: ${id}`);
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+/**
+ * Duplicate a document (files only — not history/publish/share state) into a
+ * new project owned by `actorId`, optionally in a target folder.
+ */
+export function copyProject(
+  id: string,
+  actorId: string,
+  options: { name?: string; folder?: string | null } = {},
+): ProjectMeta {
+  const source = getProject(id);
+  const newProjectId = newId();
+  const dstDir = projectDir(newProjectId);
+  fs.mkdirSync(path.join(dstDir, "files"), { recursive: true });
+  const srcFiles = path.join(projectDir(id), "files");
+  if (fs.existsSync(srcFiles)) {
+    fs.cpSync(srcFiles, path.join(dstDir, "files"), { recursive: true });
+  }
+  const now = new Date().toISOString();
+  const copy: ProjectMeta = {
+    ...source,
+    id: newProjectId,
+    name: (options.name ?? "").trim() || `${source.name} (copy)`,
+    ownerId: actorId,
+    folder: options.folder !== undefined ? normalizeFolder(options.folder) : normalizeFolder(source.folder),
+    starred: false,
+    trashedAt: null,
+    archived: false,
+    published: false,
+    publishedAt: null,
+    shareToken: null,
+    sharedAt: null,
+    tags: [...(source.tags ?? [])],
+    createdAt: now,
+    updatedAt: now,
+    stats: source.stats ?? null,
+  };
+  saveProjectMeta(copy);
+  return copy;
 }
 
 export function setMainFile(id: string, relPath: string): ProjectMeta {

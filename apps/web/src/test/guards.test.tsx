@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import PublishBar from "../components/PublishBar";
@@ -73,10 +73,15 @@ vi.mock("../api/client", () => ({
   formatOfPath: vi.fn(() => "markdown"),
   formatOfImportTarget: vi.fn(() => "markdown"),
   getOAuthProviders: vi.fn(async () => ({ providers: [] })),
+  getDemoAccounts: vi.fn(async () => ({ accounts: [] })),
   oauthStartUrl: vi.fn((p: string) => `/api/auth/oauth/${p}/start`),
   DEFAULT_PRINT: { enabled: false, paperSize: "a4", orientation: "portrait", pages: 1 },
   setUnauthorizedHandler: vi.fn(),
   clearUnauthorizedHandler: vi.fn(),
+  getLicenseStatus: vi.fn(async () => ({ gated: false, status: "licensed", isLicensed: true, reason: null })),
+  activateLicense: vi.fn(),
+  deactivateLicense: vi.fn(),
+  retryLicense: vi.fn(),
 }));
 
 const ownerUser: User = {
@@ -210,7 +215,7 @@ describe("App routing guards", () => {
     );
     expect(await screen.findByText("Sign in to your document workspace.")).toBeInTheDocument();
     // The brand logo and the theme toggle stay visible on the login page.
-    expect(screen.getAllByRole("img", { name: "CVgood logo" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("img", { name: "CV Plus logo" }).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Toggle light/dark theme" })).toBeInTheDocument();
   });
 
@@ -234,5 +239,48 @@ describe("App routing guards", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("HR search")).toBeInTheDocument();
+  });
+
+  it("renders export warnings as a visible toast (not just a dispatched event)", async () => {
+    vi.mocked(client.getMe).mockResolvedValue({ user: ownerUser });
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Catalogue")).toBeInTheDocument();
+
+    // The export path dispatches this event when the server attaches an
+    // X-Export-Warning header. The App shell must bind it to the toast stack
+    // so the user actually sees the notice.
+    const warning =
+      "PDF generated with the reportlab fallback (no weasyprint) — install weasyprint for exact HTML/CSS styling Images were not embedded in this PDF (reportlab fallback)";
+    act(() => {
+      window.dispatchEvent(new CustomEvent("cvplus:export-warning", { detail: warning }));
+    });
+
+    const toast = await screen.findByText(`Export note: ${warning}`);
+    expect(toast).toBeVisible();
+    expect(toast.closest(".toast-container")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("shows a visible toast for the image-omission warning on its own", async () => {
+    vi.mocked(client.getMe).mockResolvedValue({ user: ownerUser });
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Catalogue")).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("cvplus:export-warning", {
+          detail: "Images were not embedded in this PDF (reportlab fallback)",
+        }),
+      );
+    });
+
+    expect(await screen.findByText("Export note: Images were not embedded in this PDF (reportlab fallback)")).toBeVisible();
   });
 });

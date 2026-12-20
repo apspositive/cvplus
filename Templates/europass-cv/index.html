@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — Europass CV</title>
+  <style>
+    @page { size: A4; margin: 13mm; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 9.5pt; line-height: 1.45; color: #1f2937; background: #edf1f8; }
+    .page { max-width: 210mm; margin: 24px auto; padding: 0 0 14mm; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12); }
+    header { padding: 12mm 14mm 8mm; background: #003399; color: #fff; }
+    h1 { margin: 0; font-size: 23pt; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { margin-top: 0.2rem; font-size: 10pt; opacity: 0.92; }
+    .contact { margin-top: 0.6rem; font-size: 8.8pt; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+    .contact a { color: #fff; text-decoration: underline; }
+    .body { padding: 7mm 14mm 0; }
+    h2 { margin: 1.1rem 0 0.45rem; padding-bottom: 0.2rem; border-bottom: 2px solid #003399; font-size: 10.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #003399; }
+    h3 { margin: 0.6rem 0 0.25rem; font-size: 9.8pt; }
+    p { margin: 0.35rem 0; }
+    ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
+    li { margin: 0.12rem 0; }
+    table { width: 100%; border-collapse: collapse; margin: 0.35rem 0 0.6rem; font-size: 8.8pt; }
+    th, td { border: 1px solid #93a7d6; padding: 0.32rem 0.45rem; text-align: left; vertical-align: top; }
+    th { background: #e8eefb; color: #003399; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: 32% 68%; gap: 0.25rem 0.8rem; font-size: 9pt; }
+    .grid dt { color: #4b5563; }
+    .grid dd { margin: 0; }
+    @media print {
+      body { background: #fff; font-size: 9pt; }
+      .page { margin: 0; max-width: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Your Name</h1>
+      <div class="subtitle">Curriculum Vitae — Europass</div>
+      <div class="contact">
+        <span>City, Country</span>
+        <a href="mailto:you@example.com">you@example.com</a>
+        <span>+1 234 567 890</span>
+        <a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a>
+      </div>
+    </header>
+
+    <div class="body">
+      <section>
+        <h2>Personal information</h2>
+        <dl class="grid">
+          <dt>Name</dt><dd>Your Name</dd>
+          <dt>Address</dt><dd>City, Country</dd>
+          <dt>Phone</dt><dd>+1 234 567 890</dd>
+          <dt>Email</dt><dd>you@example.com</dd>
+          <dt>Nationality</dt><dd>...</dd>
+        </dl>
+      </section>
+
+      <section>
+        <h2>Work experience</h2>
+        <table>
+          <thead>
+            <tr><th>Dates</th><th>Occupation</th><th>Employer</th><th>Main activities</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Month YYYY – Present</td>
+              <td>Job Title</td>
+              <td>Company Name, City, Country</td>
+              <td>Achievement or responsibility with a concrete outcome.</td>
+            </tr>
+            <tr>
+              <td>Month YYYY – Month YYYY</td>
+              <td>Previous Job Title</td>
+              <td>Previous Company, City, Country</td>
+              <td>Relevant achievement or responsibility.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Education and training</h2>
+        <table>
+          <thead>
+            <tr><th>Dates</th><th>Qualification</th><th>Institution</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Year – Year</td>
+              <td>Degree</td>
+              <td>University Name, City, Country</td>
+              <td>Relevant coursework or honours.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Personal skills</h2>
+        <h3>Languages</h3>
+        <table>
+          <thead>
+            <tr><th>Language</th><th>Understanding</th><th>Speaking</th><th>Writing</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>English</td><td>C1</td><td>C1</td><td>C1</td></tr>
+            <tr><td>...</td><td>...</td><td>...</td><td>...</td></tr>
+          </tbody>
+        </table>
+        <h3>Digital skills</h3>
+        <p>...</p>
+        <h3>Other skills</h3>
+        <p>...</p>
+      </section>
+
+      <section>
+        <h2>Additional information</h2>
+        <ul>
+          <li>Projects, publications, certifications or volunteering.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

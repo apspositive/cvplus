@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { HrCandidateItem } from "@cvgood/shared";
+import { Icon } from "@cvgood/ui";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 import Modal from "../components/Modal";
 import { searchCandidates, saveCandidate, unsaveCandidate } from "../api/client";
 import { CandidateViewModal, NotesPanel } from "../components/CandidateViewModal";
@@ -24,6 +26,7 @@ export default function HRSearchPage() {
   const user = useStore((s) => s.user);
   const addToast = useStore((s) => s.addToast);
   const startConversation = useStore((s) => s.startConversation);
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const [filters, setFilters] = useState<Filters>(emptyFilters);
@@ -55,7 +58,7 @@ export default function HRSearchPage() {
       setItems(result.items);
       setTotal(result.total);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Search failed");
+      addToast("error", err instanceof Error ? err.message : t("hr.search-failed"));
     } finally {
       setLoading(false);
     }
@@ -79,7 +82,7 @@ export default function HRSearchPage() {
       else await saveCandidate(item.projectId);
       await runSearch();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to update shortlist");
+      addToast("error", err instanceof Error ? err.message : t("hr.shortlist-failed"));
     }
   };
 
@@ -89,7 +92,7 @@ export default function HRSearchPage() {
     if (conversationId) {
       setCompose(null);
       setComposeText("");
-      addToast("success", "Message sent");
+      addToast("success", t("hr.message-sent"));
       navigate("/messages");
     }
   };
@@ -97,8 +100,8 @@ export default function HRSearchPage() {
   if (!canHr) {
     return (
       <div className="pane-empty">
-        <p>This area is for HR users.</p>
-        <p className="muted">Ask an admin to change your role if you should have access.</p>
+        <p>{t("hr.forbidden")}</p>
+        <p className="muted">{t("hr.forbidden-hint")}</p>
       </div>
     );
   }
@@ -108,67 +111,67 @@ export default function HRSearchPage() {
   return (
     <div className="hr-page">
       <header className="page-header">
-        <h1 className="page-title">Candidate search</h1>
-        <p className="muted">Published CVs only — candidates publish their CVs explicitly.</p>
+        <h1 className="page-title">{t("hr.search-title")}</h1>
+        <p className="muted">{t("hr.search-desc")}</p>
       </header>
 
       <form className="hr-filters" onSubmit={apply}>
         <input
           className="hr-search"
-          placeholder="Search name, skills, content…"
+          placeholder={t("hr.search-placeholder")}
           value={filters.q}
           onChange={(e) => setFilters({ ...filters, q: e.target.value })}
         />
         <select
           value={filters.format}
           onChange={(e) => setFilters({ ...filters, format: e.target.value })}
-          aria-label="Format"
+          aria-label={t("hr.format")}
         >
-          <option value="">Any format</option>
+          <option value="">{t("hr.any-format")}</option>
           <option value="markdown">Markdown</option>
           <option value="latex">LaTeX</option>
           <option value="html">HTML</option>
         </select>
         <input
-          placeholder="Skills (comma)"
+          placeholder={t("hr.skills-placeholder")}
           value={filters.skills}
           onChange={(e) => setFilters({ ...filters, skills: e.target.value })}
         />
         <input
-          placeholder="Location"
+          placeholder={t("hr.location-placeholder")}
           value={filters.location}
           onChange={(e) => setFilters({ ...filters, location: e.target.value })}
         />
         <input
-          placeholder="Tags (comma)"
+          placeholder={t("hr.tags-placeholder")}
           value={filters.tags}
           onChange={(e) => setFilters({ ...filters, tags: e.target.value })}
         />
-        <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value as Filters["sort"] })} aria-label="Sort">
-          <option value="recent">Recently published</option>
-          <option value="name">Name</option>
-          <option value="relevance">Relevance</option>
+        <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value as Filters["sort"] })} aria-label={t("hr.sort")}>
+          <option value="recent">{t("hr.sort-recent")}</option>
+          <option value="name">{t("hr.sort-name")}</option>
+          <option value="relevance">{t("hr.sort-relevance")}</option>
         </select>
         <button className="btn btn-primary" disabled={loading}>
-          {loading ? "Searching…" : "Search"}
+          {loading ? t("hr.searching") : t("hr.search")}
         </button>
       </form>
 
       {total > 0 && (
         <p className="muted">
-          {total} candidate{total === 1 ? "" : "s"} · page {page} of {totalPages}
+          {t(total === 1 ? "hr.count-one" : "hr.count", { count: total, page, pages: totalPages })}
         </p>
       )}
 
       <div className="hr-results">
         {!loading && items.length === 0 && (
-          <p className="empty-hint">No published candidates match your filters.</p>
+          <p className="empty-hint">{t("hr.no-results")}</p>
         )}
         {items.map((item) => (
           <div key={item.projectId} className="hr-card">
             <div className="hr-card-head">
               <span className="hr-card-name">{item.ownerName}</span>
-              {item.savedByMe && <span className="badge badge-saved">saved</span>}
+              {item.savedByMe && <span className="badge badge-saved">{t("hr.saved")}</span>}
               <span className="muted">{new Date(item.publishedAt).toLocaleDateString()}</span>
             </div>
             {item.headline && <p className="hr-card-headline">{item.headline}</p>}
@@ -185,21 +188,26 @@ export default function HRSearchPage() {
             <div className="hr-card-meta">
               {item.location && <span className="badge">{item.location}</span>}
               <span className="badge badge-muted">{item.format}</span>
-              <span className="muted">{item.words} words</span>
-              {item.notesCount > 0 && <span className="badge badge-notes">{item.notesCount} note{item.notesCount === 1 ? "" : "s"}</span>}
+              <span className="muted">{t("hr.words", { count: item.words })}</span>
+              {item.notesCount > 0 && <span className="badge badge-notes">{t("hr.notes-count", { count: item.notesCount })}</span>}
             </div>
             <div className="hr-card-actions">
               <button className="btn btn-sm" onClick={() => setViewing(item)}>
-                View CV
+                {t("hr.view-cv")}
               </button>
               <button className="btn btn-sm" onClick={() => setNotesFor(item)}>
-                Notes
+                {t("hr.notes")}
               </button>
-              <button className="btn btn-sm" onClick={() => void toggleSave(item)}>
-                {item.savedByMe ? "Unsave" : "★ Save"}
+              <button
+                className={`btn btn-sm ${item.savedByMe ? "btn-active" : ""}`}
+                onClick={() => void toggleSave(item)}
+                aria-pressed={item.savedByMe}
+              >
+                <Icon name={item.savedByMe ? "star-filled" : "star"} size={14} />
+                {item.savedByMe ? t("hr.saved-btn") : t("hr.save-btn")}
               </button>
               <button className="btn btn-sm btn-primary" onClick={() => setCompose(item)}>
-                Message
+                {t("hr.message-btn")}
               </button>
             </div>
           </div>
@@ -209,13 +217,15 @@ export default function HRSearchPage() {
       {totalPages > 1 && (
         <div className="pager">
           <button className="btn btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            ← Prev
+            <Icon name="arrow-left" size={13} />
+            {t("hr.prev")}
           </button>
           <span className="muted">
-            Page {page} / {totalPages}
+            {t("hr.page", { page, pages: totalPages })}
           </span>
           <button className="btn btn-sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next →
+            {t("hr.next")}
+            <Icon name="chevron-right" size={13} />
           </button>
         </div>
       )}
@@ -237,22 +247,22 @@ export default function HRSearchPage() {
       {notesFor && <NotesPanel projectId={notesFor.projectId} onClose={() => setNotesFor(null)} />}
 
       {compose && (
-        <Modal title={`Message ${compose.ownerName}`} onClose={() => setCompose(null)}>
+        <Modal title={t("hr.compose-title", { name: compose.ownerName })} onClose={() => setCompose(null)}>
           <div className="compose-body">
-            <p className="muted">Messages stay inside CVgood — no email addresses are shared.</p>
+            <p className="muted">{t("hr.compose-desc")}</p>
             <textarea
               rows={4}
               value={composeText}
               onChange={(e) => setComposeText(e.target.value)}
-              placeholder="Write your message…"
+              placeholder={t("hr.compose-placeholder")}
               autoFocus
             />
             <div className="modal-actions">
               <button className="btn" onClick={() => setCompose(null)}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button className="btn btn-primary" disabled={!composeText.trim()} onClick={() => void sendCompose()}>
-                Send
+                {t("hr.send")}
               </button>
             </div>
           </div>

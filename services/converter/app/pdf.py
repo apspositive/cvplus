@@ -65,6 +65,46 @@ def generate_pdf(
     warnings: List[str] = []
     info = tools()
 
+    def _fallback_image_warning() -> None:
+        # The reportlab fallback cannot embed images; say so instead of
+        # silently producing a PDF without them. Markdown images are converted
+        # to `<img>` by to_html, so inspect the rendered HTML for either format.
+        try:
+            probe_html = content if source_format == "html" else fallback.to_html(content, source_format)
+            has_img = bool(re.search(r"<img\b", probe_html, re.IGNORECASE))
+        except Exception:
+            has_img = False
+        if has_img:
+            warnings.append(
+                "Images were not embedded in this PDF (reportlab fallback) — use the desktop app's Chromium print or install weasyprint/pandoc for full image fidelity"
+            )
+
+    # HTML sources (especially pre-installed HTML/CSS templates) must keep
+    # their own styling. Render the complete document with weasyprint when it
+    # is available; otherwise keep the reportlab fallback (the desktop app
+    # prints the HTML through Chromium for exact styling).
+    if source_format == "html":
+        html_doc = content if fallback.is_full_html_document(content) else fallback.wrap_document_html(
+            fallback.to_html(content, "html"), theme=theme, print_=print_
+        )
+        html_doc = fallback.inject_html_print_css(html_doc, print_)
+        if info.weasyprint:
+            try:
+                import weasyprint
+
+                pdf = weasyprint.HTML(string=html_doc).write_pdf()
+                return pdf, warnings
+            except Exception as exc:
+                warnings.append(
+                    "weasyprint PDF generation failed (%s); using fallback" % exc
+                )
+        pdf = _reportlab_pdf(content, source_format, theme, print_)
+        warnings.append(
+            "PDF generated with the reportlab fallback (no weasyprint) — install weasyprint for exact HTML/CSS styling"
+        )
+        _fallback_image_warning()
+        return pdf, warnings
+
     if info.pandoc:
         try:
             return _pandoc_pdf(content, source_format), warnings
@@ -91,6 +131,7 @@ def generate_pdf(
     warnings.append(
         "PDF generated with the reportlab fallback (no pandoc/weasyprint)"
     )
+    _fallback_image_warning()
     return pdf, warnings
 
 
@@ -177,27 +218,27 @@ def _xml_escape(text: str) -> str:
 
 _HEADING_SIZES = {1: 20, 2: 16, 3: 13.5, 4: 12, 5: 11, 6: 10.5}
 
-# Theme palettes mirror @cvgood/design-tokens (dark teal / light pistachio) so
+# Theme palettes mirror @cvgood/design-tokens (dark navy / light blue-tinted) so
 # exported PDFs keep the app's colors, plus the preview skins (paper / sepia /
 # color-paper) so PDF exports follow the preview like HTML and LaTeX do.
 _PDF_THEMES = {
     "dark": {
-        "bg": "#0f1616",
-        "panel": "#16201f",
-        "raised": "#1d2b2a",
-        "border": "#2f423f",
-        "text": "#e6efee",
-        "muted": "#9db0ad",
-        "accent": "#14b8a6",
+        "bg": "#071426",
+        "panel": "#0f2540",
+        "raised": "#153354",
+        "border": "#27496e",
+        "text": "#e8f1fb",
+        "muted": "#9db4cf",
+        "accent": "#6cb6ff",
     },
     "light": {
-        "bg": "#f4f8ee",
+        "bg": "#f2f7fd",
         "panel": "#ffffff",
         "raised": "#ffffff",
-        "border": "#d3dec4",
-        "text": "#24301f",
-        "muted": "#5f6f52",
-        "accent": "#466e24",
+        "border": "#c9d9ee",
+        "text": "#10243d",
+        "muted": "#516a86",
+        "accent": "#1b63b8",
     },
     "paper": {
         "bg": "#ffffff",
@@ -206,9 +247,9 @@ _PDF_THEMES = {
         "border": "#e5e7eb",
         "text": "#1f2937",
         "muted": "#6b7280",
-        "accent": "#0f766e",
+        "accent": "#1b63b8",
     },
-    # White paper that keeps the light theme's green accent (colors preserved).
+    # White paper that keeps the light theme's blue accent (colors preserved).
     "color-paper": {
         "bg": "#ffffff",
         "panel": "#f9fafb",
@@ -216,7 +257,7 @@ _PDF_THEMES = {
         "border": "#e5e7eb",
         "text": "#1f2937",
         "muted": "#6b7280",
-        "accent": "#466e24",
+        "accent": "#1b63b8",
     },
     "sepia": {
         "bg": "#f4ecd8",
@@ -246,6 +287,14 @@ def _pdf_pagesize(print_: dict | None):
     return base
 
 
+def _plain_from_markup(markup: str) -> str:
+    """Plain text of an inline markup fragment (for label comparisons)."""
+    text = re.sub(r"<[^>]+>", "", markup)
+    return (
+        text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&amp;", "&")
+    )
+
+
 class _HtmlToPdf(HTMLParser):
     """Render the converter's HTML output into reportlab flowables.
 
@@ -264,6 +313,7 @@ class _HtmlToPdf(HTMLParser):
         self.inline: List[str] = []
         self.current_item: List[object] | None = None  # flowables of the open <li>
         self.list_stack: List[dict] = []  # {"bullet": bool, "items": [...]}
+        self.link_stack: List[dict] = []  # open <a> elements {"href": str, "label": str}
         self.pre_parts: List[str] = []
         self.pre_mode = 0
         self.blockquote_depth = 0
@@ -280,8 +330,19 @@ class _HtmlToPdf(HTMLParser):
         elif tag == "code" and not self.pre_mode:
             self.inline.append('<font face="Courier">')
         elif tag == "a":
-            href = dict(attrs).get("href", "")
-            self.inline.append('<a href="%s">' % href.replace('"', "&quot;"))
+            href = (dict(attrs).get("href") or "").strip()
+            # Remember the link so the href is preserved as visible text too
+            # (PDF link annotations are not extractable text — a CV's URL must
+            # survive export/extraction).
+            self.link_stack.append({"href": href, "label_start": len("".join(self.inline))})
+            if href:
+                self.inline.append('<a href="%s">' % href.replace('"', "&quot;"))
+        elif tag == "img":
+            # The reportlab fallback does not embed images; keep the alt text so
+            # the image's description is not silently lost.
+            alt = (dict(attrs).get("alt") or "").strip()
+            if alt:
+                self.inline.append(_xml_escape(alt))
         elif tag == "br":
             self.inline.append("<br/>")
 
@@ -293,7 +354,20 @@ class _HtmlToPdf(HTMLParser):
         elif tag == "code" and not self.pre_mode:
             self.inline.append("</font>")
         elif tag == "a":
-            self.inline.append("</a>")
+            if self.link_stack:
+                link = self.link_stack.pop()
+                href = link.get("href", "")
+                visible = _plain_from_markup("".join(self.inline[link.get("label_start", 0):]))
+                self.inline.append("</a>")
+                # A PDF link is only an annotation, not extractable text. Keep
+                # the target visible when the label doesn't already show it so
+                # links survive export/extraction (important for CVs).
+                if href:
+                    plain_href = href[7:] if href.lower().startswith("mailto:") else href
+                    if plain_href and plain_href.lower() not in visible.lower():
+                        self.inline.append(" (%s)" % _xml_escape(plain_href))
+            else:
+                self.inline.append("</a>")
 
     def _inline_text(self) -> str:
         return "".join(self.inline).strip()
@@ -333,44 +407,66 @@ class _HtmlToPdf(HTMLParser):
         return self._ss
 
     # -- parser -----------------------------------------------------------
+    def _flush(self):
+        """Flush pending inline text into the right container (item/list/story)."""
+        self._append(self._flush_inline())
+
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
+        if tag in ("script", "style", "head", "title"):
             self.skip_depth += 1
             return
         if self.skip_depth:
             return
         if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
-            self._flush_inline()
+            self._flush()
             self.pending_block = tag
             self.inline = []
         elif tag == "p":
-            self._flush_inline()
+            self._flush()
             self.pending_block = "p"
             self.inline = []
         elif tag == "blockquote":
-            self._flush_inline()
+            self._flush()
             self.blockquote_depth += 1
         elif tag == "pre":
-            self._flush_inline()
+            self._flush()
             self.pre_mode += 1
             self.pre_parts = []
         elif tag in ("ul", "ol"):
-            self._flush_inline()
-            if self.current_item is not None and not self.list_stack:
-                pass  # top-level list can't start inside an item
-            self.list_stack.append({"bullet": tag == "ul", "items": []})
+            # Flush any text that precedes the nested list (e.g. the parent
+            # <li>'s text before its sub-list) instead of discarding it.
+            self._flush()
+            start = 1
+            if tag == "ol":
+                raw_start = (dict(attrs).get("start") or "").strip()
+                if raw_start.lstrip("-+").isdigit():
+                    start = max(1, int(raw_start))
+            # An open <li> (parent item) owns `current_item`; remember it on the
+            # stack so nested list items build their own ListItems, then restore.
+            self.list_stack.append(
+                {"bullet": tag == "ul", "items": [], "parent_item": self.current_item, "start": start}
+            )
+            self.current_item = None
         elif tag == "li":
-            self._flush_inline()
-            if self.current_item is not None:
+            # Flush the text of the previous <li> into its current_item first, so
+            # nested/adjacent items keep their paragraph text instead of being
+            # dropped (the flushed Paragraph must go through _append).
+            self._append(self._flush_inline())
+            if self.current_item is not None and self.list_stack:
                 self.list_stack[-1]["items"].append(
                     ListItem(self.current_item, bulletType="bullet" if self.list_stack[-1]["bullet"] else "1")
                 )
             self.current_item = []
         elif tag == "hr":
-            self._flush_inline()
-            self.story.append(HRFlowable(width="100%", thickness=0.7, color=HexColor(self.p["border"])))
+            self._flush()
+            self._append(HRFlowable(width="100%", thickness=0.7, color=HexColor(self.p["border"])))
+        elif tag in ("dt", "dd"):
+            # Definition lists: keep the term and definition on separate lines
+            # (otherwise they run together as "SkillPython").
+            self._flush()
+            self.inline = []
         elif tag == "table":
-            self._flush_inline()
+            self._flush()
             self.table = {"rows": [], "current_row": []}
         elif tag == "tr":
             if self.table is not None:
@@ -384,7 +480,7 @@ class _HtmlToPdf(HTMLParser):
             self._open(tag, attrs)
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style"):
+        if tag in ("script", "style", "head", "title"):
             if self.skip_depth:
                 self.skip_depth -= 1
             return
@@ -412,7 +508,7 @@ class _HtmlToPdf(HTMLParser):
                 self._append(flowable)
             self.pending_block = None
         elif tag == "blockquote":
-            self._flush_inline()
+            self._flush()
             self.blockquote_depth = max(0, self.blockquote_depth - 1)
         elif tag == "pre":
             self.pre_mode = max(0, self.pre_mode - 1)
@@ -436,8 +532,11 @@ class _HtmlToPdf(HTMLParser):
                 self._append(Preformatted(text, style))
             self.pre_parts = []
         elif tag == "li":
-            self._flush_inline()
-            if self.current_item is not None:
+            # Put the item's paragraph into current_item before wrapping it in a
+            # ListItem (otherwise the list item is built from an empty flowable
+            # list and its text vanishes from the PDF).
+            self._append(self._flush_inline())
+            if self.current_item is not None and self.list_stack:
                 self.list_stack[-1]["items"].append(
                     ListItem(self.current_item, bulletType="bullet" if self.list_stack[-1]["bullet"] else "1")
                 )
@@ -445,7 +544,18 @@ class _HtmlToPdf(HTMLParser):
         elif tag in ("ul", "ol"):
             if self.list_stack:
                 frame = self.list_stack.pop()
-                lf = ListFlowable(frame["items"], bulletType="bullet" if frame["bullet"] else "1", bulletFontSize=8, leftIndent=14)
+                lf_kwargs = {
+                    "bulletType": "bullet" if frame["bullet"] else "1",
+                    "bulletFontSize": 8,
+                    "leftIndent": 14,
+                }
+                if not frame["bullet"] and frame.get("start", 1) > 1:
+                    # Ordered lists can start at an arbitrary number (e.g.
+                    # <ol start="3">) — keep those facts instead of renumbering.
+                    lf_kwargs["start"] = frame["start"]
+                lf = ListFlowable(frame["items"], **lf_kwargs)
+                # Restore the parent <li> (if any) so the sub-list is nested in it.
+                self.current_item = frame.get("parent_item")
                 if self.current_item is not None:
                     self.current_item.append(lf)
                 elif self.list_stack:
@@ -475,7 +585,7 @@ class _HtmlToPdf(HTMLParser):
                             ]
                         )
                     )
-                    self.story.append(table)
+                    self._append(table)
             self.table = None
             self.cell_mode = None
         elif tag in ("td", "th"):
@@ -487,6 +597,8 @@ class _HtmlToPdf(HTMLParser):
             if self.table is not None and self.table["current_row"]:
                 self.table["rows"].append(self.table["current_row"])
                 self.table["current_row"] = []
+        elif tag in ("dt", "dd"):
+            self._flush()
         else:
             self._close(tag)
 
@@ -553,12 +665,136 @@ def _reportlab_pdf(
     return buffer.getvalue()
 
 
+def _normalize_link_uri(uri: str) -> str:
+    """Return the link target as shown to the user (mailto: stripped) or ''.
+
+    Only web/mail links are surfaced: a PDF can carry arbitrary `/A` actions
+    (JavaScript, launch, GoTo) which are not content and must not be copied
+    into the editable document.
+    """
+    uri = (uri or "").strip()
+    if not uri:
+        return ""
+    low = uri.lower()
+    if low.startswith("mailto:"):
+        return uri[7:].strip()
+    if low.startswith("http://") or low.startswith("https://"):
+        return uri
+    return ""
+
+
+def _pdf_link_annotations(raw: bytes) -> List[List[dict]]:
+    """Per-page link annotations: [{'uri', 'rect'}, ...].
+
+    `rect` is the annotation rectangle in PDF user space (origin bottom-left),
+    the same coordinate system pdfminer reports for text characters. Raises on
+    an unreadable PDF; the caller decides how to report that.
+    """
+    reader = pypdf.PdfReader(io.BytesIO(raw))
+    pages: List[List[dict]] = []
+    for page in reader.pages:
+        found: List[dict] = []
+        try:
+            annots = page.get("/Annots") or []
+        except Exception:
+            annots = []
+        for ref in annots:
+            try:
+                obj = ref.get_object()
+                if obj.get("/Subtype") != "/Link":
+                    continue
+                action = obj.get("/A")
+                action = action.get_object() if action is not None else None
+                uri = _normalize_link_uri(str((action or {}).get("/URI") or ""))
+                if not uri:
+                    continue
+                rect = [float(v) for v in obj.get("/Rect")]
+                if len(rect) != 4:
+                    continue
+                found.append(
+                    {
+                        "uri": uri,
+                        "rect": (
+                            min(rect[0], rect[2]),
+                            min(rect[1], rect[3]),
+                            max(rect[0], rect[2]),
+                            max(rect[1], rect[3]),
+                        ),
+                    }
+                )
+            except Exception:
+                continue
+        pages.append(found)
+    return pages
+
+
+def _label_in_rect(layout, rect) -> str:
+    """Text whose characters lie inside `rect` (the link's visible label)."""
+    from pdfminer.layout import LTChar
+
+    x0, y0, x1, y1 = rect
+    hits = []
+
+    def walk(obj):
+        if isinstance(obj, LTChar):
+            cx = (obj.x0 + obj.x1) / 2
+            cy = (obj.y0 + obj.y1) / 2
+            if x0 - 1.5 <= cx <= x1 + 1.5 and y0 - 1.5 <= cy <= y1 + 1.5:
+                hits.append(obj)
+        elif hasattr(obj, "__iter__"):
+            for child in obj:
+                walk(child)
+
+    walk(layout)
+    if not hits:
+        return ""
+    hits.sort(key=lambda c: (-round((c.y0 + c.y1) / 2), c.x0))
+    return re.sub(r"\s+", " ", "".join(c.get_text() for c in hits)).strip()
+
+
+def _surface_links(text: str, links: List[dict]) -> Tuple[str, List[str]]:
+    """Make link targets visible in extracted text.
+
+    A PDF link is only an annotation: its URI is never extractable text. An
+    independent PDF may label a link "My Portfolio" while its target is
+    `https://…/work`. Each target not already visible in the text is appended
+    in parentheses right after its label; when the label cannot be located
+    (or was already altered), the target is added to a page-level list.
+    Returns (text, URIs that fell back to the page-level list).
+    """
+    unattached: List[str] = []
+    cursor = 0
+    for link in links:
+        uri = link["uri"]
+        if not uri or uri.lower() in text.lower():
+            continue  # already visible in the page text
+        label = link.get("label") or ""
+        inserted = False
+        if label:
+            idx = text.find(label, cursor)
+            if idx >= 0:
+                end = idx + len(label)
+                text = text[:end] + " (" + uri + ")" + text[end:]
+                cursor = end + len(uri) + 3
+                inserted = True
+        if not inserted:
+            unattached.append(uri)
+    if unattached:
+        text = text.rstrip() + "\nLinks: " + " ".join(unattached)
+    return text, unattached
+
+
 def extract_pdf_text(base64_str: str) -> Tuple[str, List[str]]:
     """Decode base64 PDF bytes and extract text with pdfminer.six (fallback pypdf).
 
     pdfminer.six preserves word spacing and line structure far better than
     pypdf for compressed/layout-heavy PDFs (typical CVs), which keeps the
     extracted markdown readable and the section tree meaningful.
+
+    Link annotations are surfaced as visible text: the link's label is kept
+    and its target URI is appended when the label does not already show it
+    (a PDF link target is never extractable text on its own). This recovers
+    the URL as text, not as a clickable link.
 
     Raises PdfError on invalid base64 or unreadable PDF (mapped to 422).
     """
@@ -571,11 +807,26 @@ def extract_pdf_text(base64_str: str) -> Tuple[str, List[str]]:
     if not raw.startswith(b"%PDF"):
         raise PdfError("not a PDF: missing %PDF header")
 
-    text = ""
     try:
-        from pdfminer.high_level import extract_text as pdfminer_extract
+        page_links = _pdf_link_annotations(raw)
+    except Exception:
+        page_links = []
+        warnings.append("link annotations could not be inspected; link targets may not be shown")
 
-        text = (pdfminer_extract(io.BytesIO(raw)) or "").strip()
+    try:
+        from pdfminer.high_level import extract_pages, extract_text as pdfminer_extract
+
+        page_texts: List[str] = []
+        for index, layout in enumerate(extract_pages(io.BytesIO(raw))):
+            page_text = pdfminer_extract(io.BytesIO(raw), page_numbers=[index]) or ""
+            links = [
+                {"uri": link["uri"], "label": _label_in_rect(layout, link["rect"])}
+                for link in (page_links[index] if index < len(page_links) else [])
+            ]
+            if links:
+                page_text, _ = _surface_links(page_text, links)
+            page_texts.append(page_text)
+        text = "\n\n".join(p.strip() for p in page_texts if p.strip())
         if text:
             return text, warnings
         warnings.append("pdfminer returned no text; trying pypdf")
@@ -588,7 +839,47 @@ def extract_pdf_text(base64_str: str) -> Tuple[str, List[str]]:
     except Exception as exc:
         raise PdfError("could not read PDF: %s" % exc)
 
-    text = "\n\n".join(p.strip() for p in pages if p.strip())
+    parts: List[str] = []
+    for index, page in enumerate(pages):
+        page_text = page.strip()
+        links = page_links[index] if index < len(page_links) else []
+        if links:
+            # pypdf has no layout to match labels against: list targets per page.
+            page_text, _ = _surface_links(page_text, [{"uri": l["uri"]} for l in links])
+        if page_text:
+            parts.append(page_text)
+    text = "\n\n".join(parts)
     if not text.strip():
         warnings.append("no text could be extracted from the PDF")
+    elif any(page_links):
+        warnings.append("link targets were recovered as text only (links are not kept as clickable links)")
     return text, warnings
+
+
+def pdf_info(base64_str: str) -> Tuple[int, int]:
+    """Return (page_count, extractable_text_length) for a PDF.
+
+    The page count is the real rendered page count from the PDF itself (used by
+    the target page-count workflow), and the text length tells whether the PDF
+    has selectable text (a scanned/image-only PDF has none).
+    """
+    compact = re.sub(r"\s+", "", base64_str or "")
+    try:
+        raw = base64.b64decode(compact, validate=True)
+    except (ValueError, binascii.Error):
+        raise PdfError("invalid base64 data: could not decode")
+    if not raw.startswith(b"%PDF"):
+        raise PdfError("not a PDF: missing %PDF header")
+    pages = 0
+    text_len = 0
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(raw))
+        pages = len(reader.pages)
+        for page in reader.pages:
+            try:
+                text_len += len((page.extract_text() or "").strip())
+            except Exception:
+                pass
+    except Exception as exc:
+        raise PdfError("could not read PDF: %s" % exc)
+    return pages, text_len

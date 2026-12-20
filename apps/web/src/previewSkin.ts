@@ -15,16 +15,17 @@
  */
 
 import { useEffect, useReducer } from "react";
+import type { IconName } from "@cvgood/ui";
 import { getResolvedTheme } from "./theme";
 
 export type PreviewSkin = "auto" | "paper" | "sepia" | "dark" | "color-paper";
 
-export const PREVIEW_SKIN_OPTIONS: readonly { value: PreviewSkin; label: string; icon: string }[] = [
-  { value: "auto", label: "Follow app theme", icon: "◐" },
-  { value: "paper", label: "Paper", icon: "▢" },
-  { value: "color-paper", label: "Color paper", icon: "🖍" },
-  { value: "sepia", label: "Sepia", icon: "📜" },
-  { value: "dark", label: "Dark", icon: "☾" },
+export const PREVIEW_SKIN_OPTIONS: readonly { value: PreviewSkin; label: string; labelKey: string; icon: IconName }[] = [
+  { value: "auto", label: "Follow app theme", labelKey: "preview.skin-auto", icon: "monitor" },
+  { value: "paper", label: "Paper", labelKey: "preview.skin-paper", icon: "file-text" },
+  { value: "color-paper", label: "Color paper", labelKey: "preview.skin-color-paper", icon: "image" },
+  { value: "sepia", label: "Sepia", labelKey: "preview.skin-sepia", icon: "book" },
+  { value: "dark", label: "Dark", labelKey: "preview.skin-dark", icon: "moon" },
 ];
 
 interface SkinPalette {
@@ -39,7 +40,7 @@ interface SkinPalette {
   raised: string;
 }
 
-/** Fixed skins mirror the app tokens where they overlap (dark = teal). */
+/** Fixed skins mirror the app tokens where they overlap (dark = CV Plus blue). */
 const SKIN_PALETTES: Record<Exclude<PreviewSkin, "auto">, SkinPalette> = {
   paper: {
     scheme: "light",
@@ -47,7 +48,7 @@ const SKIN_PALETTES: Record<Exclude<PreviewSkin, "auto">, SkinPalette> = {
     text: "#1f2937",
     muted: "#6b7280",
     border: "#e5e7eb",
-    accent: "#0f766e",
+    accent: "#1b63b8",
     codeBg: "#f3f4f6",
     codeText: "#111827",
     raised: "#f9fafb",
@@ -71,27 +72,27 @@ const SKIN_PALETTES: Record<Exclude<PreviewSkin, "auto">, SkinPalette> = {
     text: "#1f2937",
     muted: "#6b7280",
     border: "#e5e7eb",
-    accent: "#466e24",
+    accent: "#1b63b8",
     codeBg: "#f3f4f6",
     codeText: "#111827",
     raised: "#f9fafb",
   },
   dark: {
     scheme: "dark",
-    bg: "#0f1616",
-    text: "#e6efee",
-    muted: "#9db0ad",
-    border: "#2f423f",
-    accent: "#14b8a6",
-    codeBg: "#16201f",
-    codeText: "#e6efee",
-    raised: "#1d2b2a",
+    bg: "#0b1c33",
+    text: "#e8f1fb",
+    muted: "#9db4cf",
+    border: "#27496e",
+    accent: "#6cb6ff",
+    codeBg: "#0f2540",
+    codeText: "#e8f1fb",
+    raised: "#153354",
   },
 };
 
 /** Background for the iframe element itself (no white edges around the doc). */
 export function previewSkinBg(skin: PreviewSkin, resolvedTheme: "dark" | "light"): string {
-  if (skin === "auto") return resolvedTheme === "dark" ? "#0f1616" : "#f4f8ee";
+  if (skin === "auto") return resolvedTheme === "dark" ? "#0b1c33" : "#f2f7fd";
   return SKIN_PALETTES[skin].bg;
 }
 

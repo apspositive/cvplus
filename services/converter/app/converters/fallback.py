@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 import re
 from html.parser import HTMLParser
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 import html2text
 import markdown as markdown_lib
@@ -335,6 +335,71 @@ _HEADING_CMDS_RE = re.compile(
 )
 _LIST_ENV_RE = re.compile(r"^\s*\\begin\{(itemize|enumerate)\}")
 _LIST_END_RE = re.compile(r"^\s*\\end\{(itemize|enumerate)\}")
+_ITEM_RE = re.compile(r"^\s*\\item(?:\s+|$)(.*)$")
+_BEGIN_ANY_RE = re.compile(r"\\(begin|end)\{([^}]+)\}")
+
+
+def _skip_list(lines: List[str], start: int, env_name: str) -> int:
+    """Return the index just past the matching \\end{env} for a list at `start`."""
+    depth = 0
+    i = start
+    while i < len(lines):
+        line = lines[i]
+        for m in _BEGIN_ANY_RE.finditer(line):
+            if m.group(2) != env_name:
+                continue
+            depth += 1 if m.group(1) == "begin" else -1
+        i += 1
+        if depth <= 0:
+            break
+    return i
+
+
+def _render_list(lines: List[str], env_name: str) -> str:
+    """Render an itemize/enumerate block with nested lists and wrapped items."""
+    tag = "ol" if env_name == "enumerate" else "ul"
+    # Strip the outer \begin / \end lines.
+    inner = lines[1:]
+    if inner and _LIST_END_RE.match(inner[-1].strip()):
+        inner = inner[:-1]
+    items: List[List[str]] = []
+    nested: Dict[int, List[str]] = {}
+    depth = 0
+    nested_lines: List[str] = []
+    for line in inner:
+        lm = _LIST_ENV_RE.match(line)
+        if lm:
+            if depth == 0:
+                nested_lines = [line]
+            else:
+                nested_lines.append(line)
+            depth += 1
+            continue
+        if _LIST_END_RE.match(line):
+            depth -= 1
+            nested_lines.append(line)
+            if depth == 0:
+                nested[len(items) - 1] = nested_lines
+                nested_lines = []
+            continue
+        if depth > 0:
+            nested_lines.append(line)
+            continue
+        it = _ITEM_RE.match(line)
+        if it:
+            items.append([it.group(1)])
+        elif items:
+            items[-1].append(line.strip())
+    parts: List[str] = []
+    for idx, item in enumerate(items):
+        text = " ".join(x for x in item if x).strip()
+        html = latex_inline_to_html(_inline_dashes(text)) if text else ""
+        sub = ""
+        if idx in nested:
+            env_nested = _LIST_ENV_RE.match(nested[idx][0]).group(1)
+            sub = _render_list(nested[idx], env_nested)
+        parts.append("<li>" + html + sub + "</li>")
+    return "<%s>%s</%s>" % (tag, "".join(parts), tag)
 _VERBATIM_BEGIN_RE = re.compile(r"^\s*\\begin\{verbatim\}\s*$")
 _VERBATIM_END_RE = re.compile(r"^\s*\\end\{verbatim\}\s*$")
 
@@ -349,11 +414,42 @@ def latex_inline_to_html(text: str) -> str:
     n = len(text)
     while i < n:
         if text[i] != "\\":
+            # Typographic dashes and TeX quotes in plain text.
+            if text[i] == "-" and i + 1 < n and text[i + 1] == "-":
+                if i + 2 < n and text[i + 2] == "-":
+                    out.append("\u2014")
+                    i += 3
+                    continue
+                out.append("\u2013")
+                i += 2
+                continue
+            if text[i] == "`" and i + 1 < n and text[i + 1] == "`":
+                out.append("\u201c")
+                i += 2
+                continue
+            if text[i] == "'" and i + 1 < n and text[i + 1] == "'":
+                out.append("\u201d")
+                i += 2
+                continue
             out.append(text[i])
             i += 1
             continue
         if i + 1 < n and text[i + 1] == "\\":
+            # \\[len] is a line break with an optional vertical-space argument.
+            k = i + 2
+            if k < n and text[k] == "[":
+                close = text.find("]", k)
+                if close != -1:
+                    k = close + 1
             out.append("<br>")
+            i = k
+            continue
+        if i + 1 < n and text[i + 1] == "-":
+            if i + 2 < n and text[i + 2] == "-":
+                out.append("\u2014")
+                i += 3
+                continue
+            out.append("\u2013")
             i += 2
             continue
         if i + 1 < n and text[i + 1] == " ":
@@ -416,8 +512,53 @@ def latex_inline_to_html(text: str) -> str:
     return "".join(out)
 
 
+def _strip_latex_preamble(text: str) -> str:
+    """Keep only the document body and drop preamble noise.
+
+    Handles full documents (``\\begin{document} ... \\end{document}``) as
+    well as snippets that carry a preamble without a ``\\begin{document}``.
+    """
+    begin = text.find("\\begin{document}")
+    if begin != -1:
+        end = text.find("\\end{document}", begin)
+        body = text[begin + len("\\begin{document}"): end if end != -1 else None]
+        return body
+    preamble = re.search(
+        r"\\(?:documentclass|usepackage|geometry|hypersetup|setlength|definecolor|newcommand|renewcommand|pagestyle|thispagestyle|setmainfont|setsansfont|setmonofont)\b"
+        r"|^\s*\\(?:title|author|date)\s*\{",
+        text,
+        re.M,
+    )
+    if not preamble:
+        return text
+    text = re.sub(r"\\begin\{document\}|\\end\{document\}", "", text)
+    text = re.sub(
+        r"\\(?:documentclass|usepackage|geometry|hypersetup|setlength|definecolor|newcommand|renewcommand|pagestyle|thispagestyle|setmainfont|setsansfont|setmonofont)"
+        r"(?:\[[^\]]*\])?(?:\{[^}]*\}){0,3}",
+        "",
+        text,
+    )
+    text = re.sub(r"^\s*\\(?:title|author|date)\s*\{[^}]*\}", "", text, flags=re.M)
+    return text
+
+
+def _inline_dashes(text: str) -> str:
+    """Replace TeX dash/quote ligatures with their typographic characters."""
+    text = text.replace("---", "\u2014").replace("--", "\u2013")
+    text = text.replace("``", "\u201c").replace("''", "\u201d")
+    return text
+
+
 def latex_to_html(text: str) -> str:
     """Convert LaTeX to HTML (headings, lists, verbatim, paragraphs, inline)."""
+    text = _strip_latex_preamble(text or "")
+    # A stray \\begin{document} / flush groups carry no content of their own.
+    text = re.sub(
+        r"\\(?:begin|end)\s*\{(?:document|center|flushleft|flushright|minipage|quote|quotation)\}",
+        "",
+        text,
+    )
+    text = text.replace("\\maketitle", "")
     lines = text.split("\n")
     out: List[str] = []
     i = 0
@@ -451,21 +592,19 @@ def latex_to_html(text: str) -> str:
             i += 1
             continue
 
+        if _ITEM_RE.match(line):
+            # Stray \\item outside a list (malformed source): render as a bullet.
+            item_text = _ITEM_RE.match(line).group(1)
+            out.append("<ul><li>" + latex_inline_to_html(_inline_dashes(item_text)) + "</li></ul>")
+            i += 1
+            continue
+
         lm = _LIST_ENV_RE.match(line)
         if lm:
-            env = "ul" if lm.group(1) == "itemize" else "ol"
-            items: List[str] = []
-            i += 1
-            while i < n and not _LIST_END_RE.match(lines[i]):
-                it = re.match(r"^\s*\\item(?:\s+|$)(.*)$", lines[i])
-                if it:
-                    items.append(latex_inline_to_html(it.group(1)))
-                i += 1
-            i += 1  # skip \end{...}
-            out.append(
-                "<%s>%s</%s>"
-                % (env, "".join("<li>" + x + "</li>" for x in items), env)
-            )
+            env_name = lm.group(1)
+            i0 = i
+            i = _skip_list(lines, i, env_name)
+            out.append(_render_list(lines[i0:i], env_name))
             continue
 
         para: List[str] = []
@@ -503,7 +642,7 @@ def markdown_to_html(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 # The exported document mirrors the app's own look: the palettes below use the
-# exact values from @cvgood/design-tokens (dark = teal, light = pistachio) and
+# exact values from @cvgood/design-tokens (dark = navy, light = blue-tinted) and
 # the CSS reuses the app's fonts, radii, borders, paddings and header chrome,
 # so exports match what the user sees in the editor. `options.theme` selects
 # the palette: the app themes ("dark" default, "light") and the preview skins
@@ -513,29 +652,29 @@ def markdown_to_html(text: str) -> str:
 _DOC_THEMES = {
     "dark": {
         "colorScheme": "dark",
-        "bg": "#0f1616",
-        "panel": "#16201f",
-        "raised": "#1d2b2a",
-        "border": "#2f423f",
-        "text": "#e6efee",
-        "muted": "#9db0ad",
-        "accent": "#14b8a6",
-        "accentDim": "rgba(20,184,166,0.16)",
-        "codeBg": "#16201f",
-        "codeText": "#e6efee",
+        "bg": "#071426",
+        "panel": "#0f2540",
+        "raised": "#153354",
+        "border": "#27496e",
+        "text": "#e8f1fb",
+        "muted": "#9db4cf",
+        "accent": "#6cb6ff",
+        "accentDim": "rgba(108,182,255,0.16)",
+        "codeBg": "#0b1c33",
+        "codeText": "#e8f1fb",
     },
     "light": {
         "colorScheme": "light",
-        "bg": "#f4f8ee",
+        "bg": "#f2f7fd",
         "panel": "#ffffff",
         "raised": "#ffffff",
-        "border": "#d3dec4",
-        "text": "#24301f",
-        "muted": "#5f6f52",
-        "accent": "#466e24",
-        "accentDim": "rgba(70,110,36,0.13)",
-        "codeBg": "#f2f5ea",
-        "codeText": "#24301f",
+        "border": "#c9d9ee",
+        "text": "#10243d",
+        "muted": "#516a86",
+        "accent": "#1b63b8",
+        "accentDim": "rgba(27,99,184,0.12)",
+        "codeBg": "#f8fbff",
+        "codeText": "#10243d",
     },
     # Preview-skin palettes (mirror apps/web/src/previewSkin.ts) — white
     # "paper" is the default preview style, so exports are white by default.
@@ -547,15 +686,15 @@ _DOC_THEMES = {
         "border": "#e5e7eb",
         "text": "#1f2937",
         "muted": "#6b7280",
-        "accent": "#0f766e",
-        "accentDim": "rgba(15,118,110,0.12)",
+        "accent": "#1b63b8",
+        "accentDim": "rgba(27,99,184,0.12)",
         "codeBg": "#f3f4f6",
         "codeText": "#111827",
     },
     # "Color paper" — white paper page that *keeps the document's colors*:
     # same light paper surface as "paper", but the accent (links, headings,
     # blockquote borders, table headers) stays the light theme's green
-    # #466e24 instead of being flattened to a neutral teal.
+    # #1b63b8 instead of being flattened to a neutral blue.
     "color-paper": {
         "colorScheme": "light",
         "bg": "#ffffff",
@@ -564,8 +703,8 @@ _DOC_THEMES = {
         "border": "#e5e7eb",
         "text": "#1f2937",
         "muted": "#6b7280",
-        "accent": "#466e24",
-        "accentDim": "rgba(70,110,36,0.13)",
+        "accent": "#1b63b8",
+        "accentDim": "rgba(27,99,184,0.12)",
         "codeBg": "#f3f4f6",
         "codeText": "#111827",
     },
@@ -705,6 +844,36 @@ def _first_heading(body: str) -> str:
     return re.sub(r"<[^>]+>", "", m.group(1)).strip()
 
 
+def is_full_html_document(text: str) -> bool:
+    """True when the content is a complete HTML document (template export)."""
+    return bool(re.search(r"<!doctype\s+html|<html[\s>]", text or "", re.IGNORECASE))
+
+
+def inject_html_print_css(html_doc: str, print_: dict | None = None) -> str:
+    """Add print page settings to a full HTML document without touching its CSS.
+
+    Only the paper size/orientation and the page-fit zoom are added, so the
+    template's own inline styles remain the source of truth for the look.
+    """
+    if not print_ or not isinstance(print_, dict):
+        return html_doc
+    paper = PAPER_SIZES.get(str(print_.get("paperSize") or "a4").lower(), "A4")
+    orientation = "landscape" if str(print_.get("orientation") or "portrait") == "landscape" else "portrait"
+    scale = _print_scale(print_.get("pages", 1))
+    style = (
+        '<style data-cvplus-print="true">\n'
+        "@page { size: %s %s; }\n"
+        "@media print { html { -webkit-print-color-adjust: exact; print-color-adjust: exact; zoom: %s; } }\n"
+        "</style>" % (paper, orientation, scale)
+    )
+    if re.search(r"</head>", html_doc, re.IGNORECASE):
+        return re.sub(r"</head>", style + "\n</head>", html_doc, count=1, flags=re.IGNORECASE)
+    m = re.search(r"<html[^>]*>", html_doc, re.IGNORECASE)
+    if m:
+        return html_doc[:m.end()] + "\n<head>" + style + "</head>" + html_doc[m.end():]
+    return style + "\n" + html_doc
+
+
 def wrap_document_html(body: str, title: str = "", theme: str = "dark", print_: dict | None = None) -> str:
     """Wrap an HTML fragment into a standalone document styled like the app.
 
@@ -735,8 +904,8 @@ def wrap_document_html(body: str, title: str = "", theme: str = "dark", print_: 
 
 
 # Theme-aware LaTeX preamble — compiles to a document whose page/text colors
-# and accent match the app theme (dark: teal page + light text; light: white
-# page + dark text + green accent).
+# and accent match the app theme (dark: navy page + light text; light: white
+# page + dark text + blue accent).
 _LATEX_PREAMBLE = {
     "dark": r"""\usepackage{geometry}
 \usepackage[T1]{fontenc}
@@ -746,10 +915,10 @@ _LATEX_PREAMBLE = {
 \usepackage{titlesec}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
-\definecolor{cvbg}{HTML}{0F1616}
-\definecolor{cvtext}{HTML}{E6EFEE}
-\definecolor{cvaccent}{HTML}{14B8A6}
-\definecolor{cvmut}{HTML}{9DB0AD}
+\definecolor{cvbg}{HTML}{071426}
+\definecolor{cvtext}{HTML}{E8F1FB}
+\definecolor{cvaccent}{HTML}{6CB6FF}
+\definecolor{cvmut}{HTML}{9DB4CF}
 \pagecolor{cvbg}
 \color{cvtext}
 \hypersetup{colorlinks=true,urlcolor=cvaccent,linkcolor=cvaccent}
@@ -765,10 +934,10 @@ _LATEX_PREAMBLE = {
 \usepackage{titlesec}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
-\definecolor{cvbg}{HTML}{F4F8EE}
-\definecolor{cvtext}{HTML}{24301F}
-\definecolor{cvaccent}{HTML}{466E24}
-\definecolor{cvmut}{HTML}{5F6F52}
+\definecolor{cvbg}{HTML}{F2F7FD}
+\definecolor{cvtext}{HTML}{10243D}
+\definecolor{cvaccent}{HTML}{1B63B8}
+\definecolor{cvmut}{HTML}{516A86}
 \pagecolor{cvbg}
 \color{cvtext}
 \hypersetup{colorlinks=true,urlcolor=cvaccent,linkcolor=cvaccent}
@@ -787,7 +956,7 @@ _LATEX_PREAMBLE = {
 \usepackage[hidelinks]{hyperref}
 \definecolor{cvbg}{HTML}{FFFFFF}
 \definecolor{cvtext}{HTML}{1F2937}
-\definecolor{cvaccent}{HTML}{0F766E}
+\definecolor{cvaccent}{HTML}{1B63B8}
 \definecolor{cvmut}{HTML}{6B7280}
 \pagecolor{cvbg}
 \color{cvtext}
@@ -797,7 +966,7 @@ _LATEX_PREAMBLE = {
 \titleformat*{\subsubsection}{\normalsize\bfseries\color{cvaccent}}
 """,
     # "Color paper" — same white paper as above, but the accent keeps the
-    # light theme's green (#466E24) so exported LaTeX stays colorful.
+    # light theme's blue (#1B63B8) so exported LaTeX stays colorful.
     "color-paper": r"""\usepackage{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
@@ -808,7 +977,7 @@ _LATEX_PREAMBLE = {
 \usepackage[hidelinks]{hyperref}
 \definecolor{cvbg}{HTML}{FFFFFF}
 \definecolor{cvtext}{HTML}{1F2937}
-\definecolor{cvaccent}{HTML}{466E24}
+\definecolor{cvaccent}{HTML}{1B63B8}
 \definecolor{cvmut}{HTML}{6B7280}
 \pagecolor{cvbg}
 \color{cvtext}

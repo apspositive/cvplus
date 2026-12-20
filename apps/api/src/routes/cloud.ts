@@ -17,6 +17,7 @@ import {
 import { newId } from "../utils/ids";
 import { asyncHandler, HttpError, zodMessage } from "../utils/errors";
 import { readZip } from "../utils/unzip";
+import { buildMigrationBundle, importMigrationBundle, isBundleArchive } from "../storage/bundle";
 
 const router = Router();
 
@@ -118,6 +119,48 @@ router.post(
     await recomputeStats(meta.id);
 
     res.status(201).json(meta);
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* Migration bundles in the cloud (backup / move to another device)    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Push the signed-in user's entire workspace (all documents, files, history,
+ * folders) to cloud storage as one migration bundle.
+ */
+router.post(
+  "/cloud/push-bundle",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const me = req.user as { id: string };
+    const { buffer, manifest } = await buildMigrationBundle(me.id);
+    const key = await getCloudStorage().push(buffer, `cvplus-bundle-${manifest.exportedAt.slice(0, 10)}`);
+    res.json({ key, projects: manifest.projects.length, folders: manifest.folders.length, size: buffer.length });
+  }),
+);
+
+/**
+ * Restore a migration bundle from cloud storage into the signed-in user's
+ * workspace (fresh project ids; nothing existing is overwritten).
+ */
+router.post(
+  "/cloud/pull-bundle",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const me = req.user as { id: string };
+    const parsed = pullSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, zodMessage(parsed.error));
+    const buf = await getCloudStorage().pull(parsed.data.key);
+    if (!isBundleArchive(buf)) {
+      throw new HttpError(
+        400,
+        "This cloud item is not a migration bundle (it is a single-document ZIP). Use “Pull” on it instead, or back up a bundle first.",
+      );
+    }
+    const result = await importMigrationBundle(me.id, buf);
+    res.status(201).json(result);
   }),
 );
 

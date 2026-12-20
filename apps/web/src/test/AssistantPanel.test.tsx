@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import AssistantPanel from "../components/AssistantPanel";
 import { useStore } from "../store/useStore";
-import { getPrompts } from "../aiPrompts";
+import { getPrompts, resetPrompt } from "../aiPrompts";
+import { setLocale } from "../i18n";
 import type { ProjectDetail } from "../api/client";
 import type { ProjectMeta } from "@cvgood/shared";
 import * as client from "../api/client";
@@ -25,6 +26,7 @@ vi.mock("../api/client", () => ({
 
 beforeEach(() => {
   localStorage.clear();
+  setLocale("en");
   useStore.setState({
     aiSettings: {
       activeProvider: "internal",
@@ -54,7 +56,8 @@ afterEach(() => {
 });
 
 function draftBox(): HTMLTextAreaElement {
-  return screen.getByPlaceholderText(/Message the assistant/);
+  // The placeholder is localized; match either language.
+  return screen.getByPlaceholderText(/Message the assistant|Сообщение ассистенту/);
 }
 
 function renderPanel() {
@@ -199,5 +202,73 @@ describe("AssistantPanel tools", () => {
 
     expect(client.createProject).toHaveBeenCalledWith({ name: "Translated CV", format: "markdown" });
     expect(client.saveFile).toHaveBeenCalledWith("p9", "main.md", "# Translated\n\nNew content.");
+  });
+});
+describe("AssistantPanel tools — localized (Russian UI): the AI Translate tool", () => {
+  it("translates the Translate chip, its target-language picker and the auto-filled draft", async () => {
+    setLocale("ru");
+    const user = userEvent.setup();
+    renderPanel();
+
+    // The chip itself is localized; the ID stays "Translate" internally.
+    const chip = screen.getByRole("button", { name: "Перевести" });
+    expect(chip).toHaveAttribute("title", "Перевести документ на выбранный язык.");
+    await user.click(chip);
+
+    // Target language picker: localized option labels, canonical values for the prompt.
+    const select = screen.getByLabelText("Целевой язык");
+    const options = within(select).getAllByRole("option").map((o) => [o.textContent, (o as HTMLOptionElement).value]);
+    expect(options).toContainEqual(["Немецкий", "German"]);
+    expect(options).toContainEqual(["Английский", "English"]);
+    expect(screen.getByText("Язык")).toBeInTheDocument();
+
+    // The auto-filled prompt is the Russian default, with {language} filled in
+    // by the canonical language name (so the model gets an unambiguous target).
+    expect(draftBox().value).toContain("Переведи этот документ на English.");
+    expect(draftBox().value).not.toContain("{language}");
+    // Changing the picker re-fills the draft with the chosen (canonical) language.
+    await user.selectOptions(select, "German");
+    expect(draftBox().value).toContain("Переведи этот документ на German.");
+    await user.selectOptions(select, "French");
+    expect(draftBox().value).toContain("Переведи этот документ на French.");
+  });
+
+  it("the prompt editor shows localized tool labels/resets to the Russian default, and edits win", async () => {
+    setLocale("ru");
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(screen.getByRole("button", { name: "Редактировать промпты" }));
+
+    const modal = screen.getByRole("dialog", { name: "Промпты ассистента" });
+    const translateInput = within(modal).getByLabelText("Промпт «Перевести»") as HTMLTextAreaElement;
+    expect(translateInput.value).toContain("Переведи этот документ на {language}.");
+
+    fireEvent.change(translateInput, { target: { value: "Переведи кратко на {language}." } });
+    expect(getPrompts().Translate).toBe("Переведи кратко на {language}.");
+
+    // Reset restores the active locale's default (Russian), not the English one.
+    await user.click(within(modal).getByRole("button", { name: "Сбросить промпт «Перевести» по умолчанию" }));
+    expect(getPrompts().Translate).toContain("Переведи этот документ на {language}.");
+
+    // Close and use the chip again — the draft reflects the Russian default.
+    await user.click(screen.getByRole("button", { name: "Закрыть" }));
+    await user.click(screen.getByRole("button", { name: "Перевести" }));
+    expect(draftBox().value).toContain("Переведи этот документ на English.");
+
+    resetPrompt("Translate");
+  });
+
+  it("switching the UI language re-renders the chips and resets unedited defaults", async () => {
+    renderPanel();
+    expect(screen.getByRole("button", { name: "Translate" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Summarize" })).toBeInTheDocument();
+
+    // i18n's locale change notifies the assistant, which re-renders localized labels.
+    const { act } = await import("@testing-library/react");
+    act(() => setLocale("ru"));
+    expect(await screen.findByRole("button", { name: "Перевести" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Сводка" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Под вакансию" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Translate" })).not.toBeInTheDocument();
   });
 });

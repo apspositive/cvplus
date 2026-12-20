@@ -20,7 +20,7 @@ from .converters.pandoc import run_pandoc
 from .converters.tags import extract_tags
 from .converters.text_to_markdown import text_to_markdown
 from .parsers import parse as parse_document
-from .pdf import PdfError, extract_pdf_text, generate_pdf
+from .pdf import PdfError, extract_pdf_text, generate_pdf, pdf_info
 from .section_ops import apply_operations
 
 app = FastAPI(title="CVgood Converter Service", version="1.0.0")
@@ -120,7 +120,12 @@ def convert_to(req: schemas.ConversionRequest):
     # stylesheet; LaTeX: compilable preamble with a clean page layout).
     if req.options and req.options.get("standalone"):
         if to == "html":
-            text = fallback.wrap_document_html(text, theme=theme, print_=print_)
+            if frm == "html" and fallback.is_full_html_document(text):
+                # Already a complete styled document (HTML template) — keep its
+                # own CSS and only add the print page settings.
+                text = fallback.inject_html_print_css(text, print_)
+            else:
+                text = fallback.wrap_document_html(text, theme=theme, print_=print_)
         elif to == "latex":
             text = fallback.wrap_document_latex(text, theme=theme, print_=print_)
 
@@ -177,6 +182,15 @@ def extract_text_endpoint(req: schemas.ExtractTextRequest):
     except PdfError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     return schemas.ExtractTextResult(text=text, warnings=warnings)
+
+
+@app.post("/pdf/info", response_model=schemas.PdfInfoResult)
+def pdf_info_endpoint(req: schemas.PdfInfoRequest):
+    try:
+        pages, text_len = pdf_info(req.base64)
+    except PdfError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return schemas.PdfInfoResult(pages=pages, text_len=text_len, has_text=text_len > 0)
 
 
 @app.post("/convert/tags", response_model=schemas.TagsResult)

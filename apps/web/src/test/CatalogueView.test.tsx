@@ -116,6 +116,7 @@ describe("CatalogueView", () => {
 
     expect(await screen.findByText("Resume")).toBeInTheDocument();
     expect(screen.getByText("Markdown")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
     expect(screen.getByText("120 words · 2 sections")).toBeInTheDocument();
 
     const card = screen.getByText("Resume").closest<HTMLElement>(".project-card");
@@ -141,7 +142,7 @@ describe("CatalogueView", () => {
     expect(screen.getByText(/Showing 1 of 2 projects/)).toBeInTheDocument();
   });
 
-  it("switches to the table view with Overleaf-style columns", async () => {
+  it("opens in the file-explorer list view and toggles to grid view", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -149,13 +150,14 @@ describe("CatalogueView", () => {
       </MemoryRouter>,
     );
     await screen.findByText("Resume");
-    await user.click(screen.getByRole("button", { name: "☰" }));
-    expect(screen.getByRole("columnheader", { name: "Title" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Last modified" })).toBeInTheDocument();
+    // Explorer list is the default — folders and files share one table.
+    expect(screen.getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Modified" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
-    // the table row carries the same project actions
     expect(screen.getByRole("button", { name: "PDF" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ZIP" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
+    expect(screen.getByText("Resume").closest(".project-card")).not.toBeNull();
   });
 
   it("sorts by title", async () => {
@@ -182,6 +184,7 @@ describe("CatalogueView", () => {
       </MemoryRouter>,
     );
     await screen.findByText("Resume");
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
     expect(screen.getByText("react")).toBeInTheDocument();
     expect(screen.getByText("fullstack")).toBeInTheDocument();
 
@@ -217,7 +220,9 @@ describe("CatalogueView", () => {
       </MemoryRouter>,
     );
 
-    const card = (await screen.findByText("Resume")).closest<HTMLElement>(".project-card");
+    await screen.findByText("Resume");
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
+    const card = screen.getByText("Resume").closest<HTMLElement>(".project-card");
     await user.click(within(card!).getByRole("button", { name: "Archive" }));
 
     expect(client.updateProject).toHaveBeenCalledWith("p1", { archived: true });
@@ -231,7 +236,9 @@ describe("CatalogueView", () => {
       </MemoryRouter>,
     );
 
-    const card = (await screen.findByText("Resume")).closest<HTMLElement>(".project-card");
+    await screen.findByText("Resume");
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
+    const card = screen.getByText("Resume").closest<HTMLElement>(".project-card");
     await user.click(within(card!).getByRole("button", { name: /Export/ }));
 
     await user.click(await screen.findByRole("menuitem", { name: "PDF" }));
@@ -246,6 +253,7 @@ describe("CatalogueView", () => {
       </MemoryRouter>,
     );
     await screen.findByText("Resume");
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
     const card = screen.getByText("Resume").closest<HTMLElement>(".project-card")!;
     await user.click(within(card).getByRole("button", { name: /Export/ }));
 
@@ -264,24 +272,27 @@ describe("CatalogueView", () => {
     });
   });
 
-  it("asks for confirmation before deleting", async () => {
+  it("moves a document to trash after confirmation", async () => {
     const user = userEvent.setup();
-    vi.mocked(client.deleteProject).mockResolvedValue({ ok: true });
+    vi.mocked(client.updateProject).mockResolvedValue({ ...active, trashedAt: "2026-01-03T00:00:00.000Z" });
     render(
       <MemoryRouter>
         <CatalogueView />
       </MemoryRouter>,
     );
 
-    const card = (await screen.findByText("Resume")).closest<HTMLElement>(".project-card");
+    await screen.findByText("Resume");
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
+    const card = screen.getByText("Resume").closest<HTMLElement>(".project-card");
     await user.click(within(card!).getByRole("button", { name: "Delete" }));
 
     const confirm = useStore.getState().confirm;
     expect(confirm).not.toBeNull();
     expect(confirm?.message).toContain("Resume");
+    expect(confirm?.message).toContain("trash");
 
     confirm?.onConfirm();
-    expect(client.deleteProject).toHaveBeenCalledWith("p1");
+    await waitFor(() => expect(client.updateProject).toHaveBeenCalledWith("p1", { trashed: true }));
   });
 
   it("opens the New project dialog", async () => {
@@ -296,46 +307,31 @@ describe("CatalogueView", () => {
 
     expect(await screen.findByLabelText("Name")).toBeInTheDocument();
     expect(screen.getByText("Create")).toBeInTheDocument();
+    // New documents default to styled, PDF-ready HTML (not Markdown).
+    expect((screen.getByLabelText("Format") as HTMLSelectElement).value).toBe("html");
   });
 
-  it("selects the next available project after a delete", async () => {
+  it("removes a trashed document from the catalogue", async () => {
     const user = userEvent.setup();
     const cover = { ...active, id: "p2", name: "Cover Letter", updatedAt: "2026-01-01T00:00:00.000Z" };
     useStore.setState({ projects: [active, cover], archivedProjects: [] });
-    // Simulate the real reload: the store's loadProjects re-reads the API.
-    useStore.setState({
-      loadProjects: async () => {
-        useStore.setState({ projects: await client.listProjects(false) });
-      },
-    });
-    // The API reflects the deletion once it has happened.
-    let deleted = false;
-    vi.mocked(client.listProjects).mockImplementation(async (archived) => (archived ? [] : deleted ? [cover] : [active, cover]));
-    vi.mocked(client.deleteProject).mockImplementation(async () => {
-      deleted = true;
-      return { ok: true };
-    });
-
-    function LocationProbe() {
-      const location = useLocation();
-      return <span data-testid="location">{location.pathname}</span>;
-    }
+    vi.mocked(client.updateProject).mockResolvedValue({ ...active, trashedAt: "2026-01-03T00:00:00.000Z" });
     render(
       <MemoryRouter initialEntries={["/"]}>
         <CatalogueView />
-        <LocationProbe />
       </MemoryRouter>,
     );
 
-    const card = (await screen.findByText("Resume")).closest<HTMLElement>(".project-card");
+    await screen.findByText("Resume");
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
+    const card = screen.getByText("Resume").closest<HTMLElement>(".project-card");
     await user.click(within(card!).getByRole("button", { name: "Delete" }));
     await act(async () => {
       useStore.getState().confirm?.onConfirm();
     });
 
-    expect(client.deleteProject).toHaveBeenCalledWith("p1");
-    // The app opens the project that took the deleted one's place.
-    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/project/p2"));
+    await waitFor(() => expect(screen.queryByText("Resume")).not.toBeInTheDocument());
+    expect(screen.getByText("Cover Letter")).toBeInTheDocument();
   });
 
   it("shows the create/import empty state when the last document is deleted", async () => {
@@ -359,7 +355,9 @@ describe("CatalogueView", () => {
       </MemoryRouter>,
     );
 
-    const card = (await screen.findByText("Resume")).closest<HTMLElement>(".project-card");
+    await screen.findByText("Resume");
+    await user.click(screen.getByRole("button", { name: "Grid view" }));
+    const card = screen.getByText("Resume").closest<HTMLElement>(".project-card");
     await user.click(within(card!).getByRole("button", { name: "Delete" }));
     await act(async () => {
       useStore.getState().confirm?.onConfirm();

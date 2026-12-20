@@ -36,16 +36,26 @@ function checkPalette(theme: string, p: Palette): void {
 }
 
 describe("design-token contrast (WCAG AA)", () => {
-  it("dark (teal) theme keeps text readable", () => {
+  it("dark (navy) theme keeps text readable", () => {
     checkPalette("dark", dark);
   });
 
-  it("light (pistachio) theme keeps text readable", () => {
+  it("light (blue-tinted) theme keeps text readable", () => {
     checkPalette("light", light);
   });
 
-  it("themes actually differ (teal vs pistachio)", () => {
+  it("themes actually differ (navy vs blue-tinted)", () => {
     expect(dark.accent).not.toBe(light.accent);
+  });
+
+  it("uses CV Plus blue — not Interview Assistant teal", () => {
+    // blue channel dominates the accent in both themes
+    const accentBlueDominant = (hex: string) => {
+      const n = parseInt(hex.slice(1), 16);
+      return ((n & 255) >> 0) > ((n >> 8) & 255);
+    };
+    expect(accentBlueDominant(dark.accent)).toBe(true);
+    expect(accentBlueDominant(light.accent)).toBe(true);
   });
 });
 

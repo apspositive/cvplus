@@ -1,3 +1,4 @@
+import { Icon } from "@cvgood/ui";
 import { useStore } from "../store/useStore";
 
 /** Renders the global toast stack (bottom-right). Auto-dismiss lives in the store. */
@@ -16,8 +17,9 @@ export default function ToastContainer() {
             className="toast-close"
             onClick={() => removeToast(toast.id)}
             aria-label="Dismiss notification"
+            title="Dismiss"
           >
-            ✕
+            <Icon name="x" size={14} />
           </button>
         </div>
       ))}

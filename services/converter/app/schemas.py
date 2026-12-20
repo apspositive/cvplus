@@ -129,6 +129,18 @@ class ExtractTextResult(BaseModel):
     warnings: List[str] = Field(default_factory=list)
 
 
+class PdfInfoRequest(BaseModel):
+    base64: str
+
+
+class PdfInfoResult(BaseModel):
+    """Rendered page count and extractable text length of a PDF."""
+
+    pages: int = 0
+    text_len: int = 0
+    has_text: bool = False
+
+
 class ToolsInfo(BaseModel):
     pandoc: Optional[str] = None
     pdflatex: Optional[str] = None

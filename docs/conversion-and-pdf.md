@@ -68,10 +68,10 @@ and the converter returns a complete document. The theme follows the
 
 | `theme` | Palette |
 | --- | --- |
-| `dark` | teal dark (`#0f1616` page, `#e6efee` ink, `#14b8a6` accent) |
-| `light` | pistachio light (`#f4f8ee` page, `#24301f` ink, `#466e24` accent) |
-| `paper` | **white page** (`#ffffff`), `#1f2937` ink, `#0f766e` accent |
-| `color-paper` | **white page** (`#ffffff`), `#1f2937` ink, **keeps the light theme's green `#466e24` accent** (links/headings/blockquote) |
+| `dark` | navy dark (`#071426` page, `#e8f1fb` ink, `#6cb6ff` accent) |
+| `light` | blue-tinted light (`#f2f7fd` page, `#10243d` ink, `#1b63b8` accent) |
+| `paper` | **white page** (`#ffffff`), `#1f2937` ink, `#1b63b8` accent |
+| `color-paper` | **white page** (`#ffffff`), `#1f2937` ink, **keeps the light theme's blue `#1b63b8` accent** (links/headings/blockquote) |
 | `sepia` | `#f4ecd8` page, `#5b4636` ink, `#9a6b1f` accent |
 
 - **markdown → html** — wrapped in `<!doctype html>` with an embedded
@@ -99,10 +99,10 @@ Dark) now drives **exports** as well as the preview:
 | Preview skin | Export palette |
 | --- | --- |
 | **Paper** (default) | white `#ffffff` page, `#1f2937` ink — a printed document |
-| Color paper | white page + **the document's colors kept** (green `#466e24` accent; in the preview the heading/link/code colors are *not* overridden) |
+| Color paper | white page + **the document's colors kept** (blue `#1b63b8` accent; in the preview the heading/link/code colors are *not* overridden) |
 | Sepia | `#f4ecd8` page, `#5b4636` ink |
-| Dark | teal dark |
-| Follow app theme | light pistachio / dark teal app theme |
+| Dark | navy dark |
+| Follow app theme | blue-tinted light / navy dark app theme |
 
 The converter gained `paper`, `sepia` and `color-paper` palettes (`_DOC_THEMES`,
 `_LATEX_PREAMBLE`, `_PDF_THEMES` in `app/pdf.py`) mirroring the preview skins

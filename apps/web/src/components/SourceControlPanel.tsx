@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@cvgood/ui";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 import PublishBar from "./PublishBar";
 import VersionHistoryPanel from "./VersionHistoryPanel";
 
@@ -32,6 +34,7 @@ export default function SourceControlPanel() {
   const commitChanges = useStore((s) => s.commitChanges);
   const updateMeta = useStore((s) => s.updateMeta);
   const openFile = useStore((s) => s.openFile);
+  const { t } = useI18n();
 
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,13 +70,15 @@ export default function SourceControlPanel() {
   return (
     <section className="explorer-section sc-panel">
       <header className="explorer-header sc-header">
-        <button className="sc-toggle-btn" onClick={() => setCollapsed((v) => !v)} aria-expanded={!collapsed} title="Toggle source control">
-          <span className="tree-chevron">{collapsed ? "▸" : "▾"}</span>
-          <span className="explorer-title">Source control</span>
+        <button className="sc-toggle-btn" onClick={() => setCollapsed((v) => !v)} aria-expanded={!collapsed} title={t("sc.toggle")}>
+          <span className="tree-chevron">
+            <Icon name={collapsed ? "chevron-right" : "chevron-down"} size={12} />
+          </span>
+          <span className="explorer-title">{t("sc.source-control")}</span>
         </button>
         {!collapsed && (
           <span className={`sc-count ${hasChanges ? "sc-count-dirty" : ""}`}>
-            {hasChanges ? `${changeCount} change${changeCount > 1 ? "s" : ""}` : "clean"}
+            {hasChanges ? t(changeCount > 1 ? "sc.changes-plural" : "sc.changes", { count: changeCount }) : t("sc.clean")}
           </span>
         )}
       </header>
@@ -84,24 +89,27 @@ export default function SourceControlPanel() {
             <>
               <PublishBar project={current.meta} user={user} variant="panel" />
 
-              <label className="sc-toggle" title="Auto-commit commits saves, section edits and imports automatically (significant changes); turn it off to commit manually">
+              <label className="sc-toggle" title={t("sc.auto-commit-title")}>
                 <input type="checkbox" checked={commitMode === "auto"} onChange={toggleAutoCommit} />
-                <span>Auto-commit</span>
+                <span>{t("sc.auto-commit")}</span>
               </label>
               <p className="sc-hint">
-                {commitMode === "auto"
-                  ? "Significant changes (saves, section edits, imports) are committed automatically. You can still commit below."
-                  : "Manual mode — nothing is committed until you write a message and press Commit."}
+                {commitMode === "auto" ? t("sc.hint-auto") : t("sc.hint-manual")}
               </p>
 
-              <div className="sc-changes" role="list" aria-label="Uncommitted changes">
-                {!hasChanges && <p className="sc-hint sc-clean">Working tree clean ✓</p>}
+              <div className="sc-changes" role="list" aria-label={t("sc.uncommitted")}>
+                {!hasChanges && (
+                  <p className="sc-hint sc-clean">
+                    <Icon name="check" size={13} />
+                    {t("sc.working-tree-clean")}
+                  </p>
+                )}
                 {changes?.map((c) => (
                   <button
                     key={c.path}
                     className="sc-change-row"
                     onClick={() => void openFile(c.path)}
-                    title={`${c.path} — open file`}
+                    title={t("sc.open-file", { path: c.path })}
                     role="listitem"
                   >
                     <span className={`sc-status sc-status-${c.status}`}>{c.status === "added" ? "A" : "M"}</span>
@@ -118,8 +126,8 @@ export default function SourceControlPanel() {
                   className="sc-commit-input"
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Commit message"
-                  aria-label="Commit message"
+                  placeholder={t("sc.commit-message")}
+                  aria-label={t("sc.commit-message")}
                   maxLength={200}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") void onCommit();
@@ -129,24 +137,24 @@ export default function SourceControlPanel() {
                   className="btn btn-sm btn-primary"
                   disabled={busy || !hasChanges || !message.trim()}
                   onClick={() => void onCommit()}
-                  title="Commit the changes as versions (history add)"
+                  title={t("sc.commit-title")}
                 >
-                  {busy ? "Committing…" : "Commit"}
+                  {busy ? t("sc.committing") : t("sc.commit")}
                 </button>
               </div>
             </>
           ) : (
-            <p className="sc-hint">Only the owner can commit or publish.</p>
+            <p className="sc-hint">{t("sc.owner-only")}</p>
           )}
 
           <div className="sc-history">
             <div className="sc-history-head">
-              <span className="sc-history-title">Recent commits</span>
-              <button className="btn btn-xs" onClick={() => setHistoryOpen(true)} title="Full history: compare, diff, restore">
-                History
+              <span className="sc-history-title">{t("sc.recent-commits")}</span>
+              <button className="btn btn-xs" onClick={() => setHistoryOpen(true)} title={t("sc.full-history-title")}>
+                {t("sc.history")}
               </button>
             </div>
-            {(history ?? []).length === 0 && <p className="sc-hint">No commits yet — save or commit to create history.</p>}
+            {(history ?? []).length === 0 && <p className="sc-hint">{t("sc.no-commits")}</p>}
             <ul className="sc-recent">
               {history?.slice(0, 5).map((v) => (
                 <li key={v.id} className="sc-recent-row" title={`${v.message} · ${v.filePath}`}>

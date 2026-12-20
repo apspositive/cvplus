@@ -44,3 +44,21 @@ def test_tags_accept_cyrillic():
     text = "разработчик разработчик разработчик инженер"
     tags = extract_tags(text)
     assert tags[0] == "разработчик"
+
+
+def test_tags_ignore_urls_and_email_addresses():
+    text = (
+        "Builder builder builder of small useful tools.\n"
+        "Portfolio: My Portfolio (https://portfolio-person.example.com/work)\n"
+        "Email: Send me a message (sender@mail-host.example.com)\n"
+        "Skills: Rust Rust Python\n"
+    )
+    tags = extract_tags(text)
+    assert "https" not in tags
+    assert "com" not in tags and "example" not in tags
+    assert "portfolio-person" not in tags and "work" not in tags
+    assert "mail-host" not in tags
+    # Host/path words that appear ONLY inside URLs/emails are not tags.
+    assert "person" not in tags and "host" not in tags
+    assert tags[0] == "builder"
+    assert "rust" in tags and "python" in tags

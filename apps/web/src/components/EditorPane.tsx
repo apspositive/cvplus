@@ -6,7 +6,9 @@ import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { markdown } from "@codemirror/lang-markdown";
 import { html } from "@codemirror/lang-html";
 import type { SectionNode } from "@cvgood/shared";
+import { Icon } from "@cvgood/ui";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 import { formatOfPath, uploadImage } from "../api/client";
 import { useTheme } from "../theme";
 
@@ -67,7 +69,6 @@ function findSectionAtLine(nodes: SectionNode[], line: number): SectionNode | nu
   return null;
 }
 
-const SAVE_LABELS = { saved: "Saved", saving: "Saving…", error: "Save error" } as const;
 
 /**
  * Small images (≤ this many bytes) are embedded into the markdown as data
@@ -104,6 +105,7 @@ export default function EditorPane() {
   const isDark = resolvedTheme === "dark";
 
   const addToast = useStore((s) => s.addToast);
+  const { t } = useI18n();
 
   /*
    * Upload an image (dependency file under images/) and insert a reference at
@@ -131,11 +133,11 @@ export default function EditorPane() {
       addToast(
         "success",
         snippet.startsWith("![" + alt + "](data:")
-          ? `Image embedded in the document (${info.name})`
-          : `Image linked (${info.path}) — included in exports`,
+          ? t("editor.image-embedded", { name: info.name })
+          : t("editor.image-linked", { path: info.path }),
       );
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to upload image");
+      addToast("error", err instanceof Error ? err.message : t("editor.upload-failed"));
     } finally {
       setInserting(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -211,7 +213,7 @@ export default function EditorPane() {
   if (!currentFile) {
     return (
       <div className="pane-empty">
-        <p>No file open.</p>
+        <p>{t("editor.no-file")}</p>
       </div>
     );
   }
@@ -226,9 +228,16 @@ export default function EditorPane() {
           className="btn btn-xs"
           onClick={() => fileInputRef.current?.click()}
           disabled={inserting}
-          title="Upload an image and insert it at the cursor (embedded when small, linked otherwise)"
+          title={t("editor.insert-image-title")}
         >
-          {inserting ? "Uploading…" : "🖼 Insert image"}
+          {inserting ? (
+            t("editor.uploading")
+          ) : (
+            <>
+              <Icon name="image" size={14} />
+              {t("editor.insert-image")}
+            </>
+          )}
         </button>
         <input
           ref={fileInputRef}
@@ -258,11 +267,11 @@ export default function EditorPane() {
         />
       </div>
       <footer className="editor-status">
-        <span className="editor-breadcrumb" title="Section containing the cursor">
+        <span className="editor-breadcrumb" title={t("editor.cursor-section")}>
           {breadcrumb ?? "—"}
         </span>
         <span className={`save-indicator save-${saveStatus}`}>
-          {dirty ? "Unsaved changes" : SAVE_LABELS[saveStatus]}
+          {dirty ? t("ws.unsaved-label") : saveStatus === "saved" ? t("common.saved") : saveStatus === "saving" ? t("common.saving") : t("ws.save-error")}
         </span>
       </footer>
     </div>

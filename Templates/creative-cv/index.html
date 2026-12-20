@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — Creative CV</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Avenir Next", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 9.6pt; line-height: 1.5; color: #1f2937; background: #eef1f5; }
+    .page { display: grid; grid-template-columns: 34% 66%; max-width: 210mm; min-height: 297mm; margin: 24px auto; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14); }
+    aside { padding: 14mm 7mm 14mm 10mm; background: #111827; color: #f3f4f6; }
+    main { padding: 14mm 12mm 14mm 10mm; }
+    h1 { margin: 0; font-size: 26pt; line-height: 1.02; letter-spacing: -0.03em; color: #fff; }
+    h1 span { color: #f0503c; }
+    .role { margin: 0.4rem 0 1.3rem; font-size: 8.3pt; text-transform: uppercase; letter-spacing: 0.18em; color: #fca5a5; font-weight: 700; }
+    aside h2 { margin: 1.2rem 0 0.4rem; font-size: 7.8pt; text-transform: uppercase; letter-spacing: 0.18em; color: #f0503c; }
+    aside h2:first-of-type { margin-top: 0; }
+    aside p, aside li, aside .contact-line { font-size: 8.6pt; color: #e5e7eb; }
+    aside ul { margin: 0.2rem 0 0; padding: 0; list-style: none; }
+    aside li { margin: 0.25rem 0; }
+    .contact-line { margin: 0.22rem 0; word-break: break-word; }
+    .contact-line a { color: #f3f4f6; text-decoration: none; }
+    main h2 { margin: 1.2rem 0 0.45rem; padding-bottom: 0.25rem; border-bottom: 2px solid #f0503c; font-size: 9.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #111827; }
+    main h2:first-of-type { margin-top: 0; }
+    p { margin: 0.35rem 0; }
+    main ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
+    li { margin: 0.14rem 0; }
+    .entry { margin-bottom: 0.75rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 0.8rem; align-items: baseline; flex-wrap: wrap; }
+    .entry-title { font-weight: 700; color: #111827; }
+    .entry-meta { font-size: 8.6pt; color: #6b7280; white-space: nowrap; }
+    .entry-sub { font-size: 9pt; color: #f0503c; font-weight: 600; }
+    .tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+    .tag { padding: 0.1rem 0.4rem; border: 1px solid #fca5a5; border-radius: 999px; font-size: 7.8pt; color: #b91c1c; background: #fff5f5; }
+    @media print {
+      body { background: #fff; font-size: 9pt; }
+      .page { margin: 0; max-width: none; min-height: 0; box-shadow: none; }
+      aside { background: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <aside>
+      <h1>Your<br /><span>Name</span></h1>
+      <div class="role">Your Headline / Discipline</div>
+
+      <h2>Contact</h2>
+      <div class="contact-line">City, Country</div>
+      <div class="contact-line"><a href="mailto:you@example.com">you@example.com</a></div>
+      <div class="contact-line">+1 234 567 890</div>
+      <div class="contact-line"><a href="https://yourportfolio.example">yourportfolio.example</a></div>
+      <div class="contact-line"><a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a></div>
+
+      <h2>Tools &amp; Skills</h2>
+      <ul>
+        <li>Skill or tool one</li>
+        <li>Skill or tool two</li>
+        <li>Skill or tool three</li>
+        <li>Skill or tool four</li>
+      </ul>
+
+      <h2>Languages</h2>
+      <ul>
+        <li>English — fluent</li>
+        <li>...</li>
+      </ul>
+
+      <h2>Education</h2>
+      <p><strong>Degree</strong><br />University Name<br />Year – Year</p>
+    </aside>
+
+    <main>
+      <section>
+        <h2>Profile</h2>
+        <p>Short creative pitch: your practice, the work you want to do and the value you bring.</p>
+      </section>
+
+      <section>
+        <h2>Experience</h2>
+        <div class="entry">
+          <div class="entry-head"><span class="entry-title">Role — Company / Studio</span><span class="entry-meta">Month YYYY – Present</span></div>
+          <div class="entry-sub">City, Country</div>
+          <ul>
+            <li>Project or outcome with a concrete result.</li>
+            <li>Collaboration, scope or recognition.</li>
+          </ul>
+        </div>
+        <div class="entry">
+          <div class="entry-head"><span class="entry-title">Previous Role — Previous Company</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+          <div class="entry-sub">City, Country</div>
+          <ul>
+            <li>Relevant achievement or responsibility.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <h2>Selected Work</h2>
+        <div class="entry">
+          <div class="entry-head"><span class="entry-title">Project Name</span><span class="entry-meta">link</span></div>
+          <p>What it is, your role and the impact.</p>
+          <div class="tags"><span class="tag">Tag</span><span class="tag">Tag</span><span class="tag">Tag</span></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Awards &amp; Recognition</h2>
+        <ul>
+          <li>Award or feature — Organisation, Year.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

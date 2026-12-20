@@ -16,6 +16,10 @@ import {
   S3_ENDPOINT,
   S3_REGION,
   S3_SECRET_ACCESS_KEY,
+  WEBDAV_DIR,
+  WEBDAV_PASSWORD,
+  WEBDAV_URL,
+  WEBDAV_USERNAME,
 } from "../config";
 import { HttpError } from "../utils/errors";
 import { newId } from "../utils/ids";
@@ -188,9 +192,132 @@ class S3Cloud implements CloudStorage {
 
 let instance: CloudStorage | null = null;
 
+/* ------------------------------------------------------------------ */
+/* WebDAV cloud (Nextcloud, ownCloud, Box, Koofr, …)                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Minimal WebDAV storage using the standard HTTP verbs (PROPFIND/PUT/GET/
+ * DELETE) — no SDK. Works with any WebDAV server (Nextcloud, ownCloud, Box,
+ * Koofr, Apache mod_dav, …). Objects live in `WEBDAV_URL/<WEBDAV_DIR>/<key>.zip`.
+ */
+class WebDavCloud implements CloudStorage {
+  private base = WEBDAV_URL;
+  private dir = WEBDAV_DIR;
+
+  private configured(): boolean {
+    return this.base !== "";
+  }
+
+  /** Base directory URL (`<WEBDAV_URL>/<dir>`), normalized without trailing slash. */
+  private dirUrl(): string {
+    return `${this.base}/${encodeURIComponent(this.dir)}`;
+  }
+
+  private objectUrl(key: string): string {
+    return `${this.dirUrl()}/${encodeURIComponent(key)}.zip`;
+  }
+
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
+    const h: Record<string, string> = { ...extra };
+    if (WEBDAV_USERNAME || WEBDAV_PASSWORD) {
+      h.Authorization = `Basic ${Buffer.from(`${WEBDAV_USERNAME}:${WEBDAV_PASSWORD}`).toString("base64")}`;
+    }
+    return h;
+  }
+
+  /** Create the collection (and ignore "already exists"). */
+  private async ensureDir(): Promise<void> {
+    const res = await fetch(this.dirUrl() + "/", { method: "MKCOL", headers: this.headers() });
+    // 201 created, 405 already exists, 301/409 for existing parents — all fine.
+    if (res.ok || res.status === 405 || res.status === 409 || res.status === 301 || res.status === 302) return;
+    if (res.status === 401 || res.status === 403) throw new HttpError(502, `WebDAV authentication failed (${res.status})`);
+    throw new HttpError(502, `WebDAV could not create the cloud folder (${res.status})`);
+  }
+
+  async list(): Promise<CloudItem[]> {
+    if (!this.configured()) return [];
+    const res = await fetch(this.dirUrl() + "/", {
+      method: "PROPFIND",
+      headers: this.headers({ Depth: "1", "Content-Type": "application/xml; charset=utf-8" }),
+      body:
+        '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>',
+    });
+    if (res.status === 404) return [];
+    if (res.status === 401 || res.status === 403) throw new HttpError(502, `WebDAV authentication failed (${res.status})`);
+    if (!res.ok && res.status !== 207) throw new HttpError(502, `WebDAV list failed (${res.status})`);
+    const xml = await res.text();
+    const items: CloudItem[] = [];
+    for (const response of xml.split(/<(?:\w+:)?response\b/i).slice(1)) {
+      if (/<(?:\w+:)?collection\b/i.test(response)) continue; // directories
+      const hrefMatch = response.match(/<(?:\w+:)?href>([^<]+)<\/(?:\w+:)?href>/i);
+      if (!hrefMatch) continue;
+      let href = decodeURIComponent(hrefMatch[1].trim());
+      href = href.replace(/\/+$/, "");
+      const file = href.slice(href.lastIndexOf("/") + 1);
+      if (!file.endsWith(".zip")) continue;
+      const key = file.slice(0, -4);
+      const lenMatch = response.match(/<(?:\w+:)?getcontentlength>([^<]+)<\/(?:\w+:)?getcontentlength>/i);
+      const modMatch = response.match(/<(?:\w+:)?getlastmodified>([^<]+)<\/(?:\w+:)?getlastmodified>/i);
+      const updated = modMatch ? new Date(modMatch[1]) : new Date(0);
+      items.push({
+        key,
+        name: key,
+        size: lenMatch ? Number(lenMatch[1]) || 0 : 0,
+        updatedAt: Number.isNaN(updated.getTime()) ? new Date(0).toISOString() : updated.toISOString(),
+      });
+    }
+    items.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+    return items;
+  }
+
+  async push(buf: Buffer, name: string): Promise<string> {
+    if (!this.configured()) throw new HttpError(503, "WebDAV cloud is not configured (set WEBDAV_URL)");
+    await this.ensureDir();
+    const key = `${newId()}-${safeName(name)}`;
+    const res = await fetch(this.objectUrl(key), {
+      method: "PUT",
+      headers: this.headers({ "Content-Type": "application/zip" }),
+      body: buf,
+    });
+    if (!res.ok) throw new HttpError(502, `WebDAV upload failed (${res.status})`);
+    return key;
+  }
+
+  async pull(key: string): Promise<Buffer> {
+    if (!this.configured()) throw new HttpError(503, "WebDAV cloud is not configured (set WEBDAV_URL)");
+    const clean = validateKey(key);
+    const res = await fetch(this.objectUrl(clean), { method: "GET", headers: this.headers() });
+    if (res.status === 404) throw new HttpError(404, `Cloud object not found: ${clean}`);
+    if (!res.ok) throw new HttpError(502, `WebDAV download failed (${res.status})`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  async delete(key: string): Promise<void> {
+    if (!this.configured()) throw new HttpError(503, "WebDAV cloud is not configured (set WEBDAV_URL)");
+    const clean = validateKey(key);
+    const res = await fetch(this.objectUrl(clean), { method: "DELETE", headers: this.headers() });
+    if (!res.ok && res.status !== 404) throw new HttpError(502, `WebDAV delete failed (${res.status})`);
+  }
+
+  async status(): Promise<CloudStatus> {
+    if (!this.configured()) {
+      return { configured: false, provider: "webdav", location: "webdav://(not configured)", items: [] };
+    }
+    const location = `${this.base}/${this.dir}`;
+    try {
+      const items = await this.list();
+      return { configured: true, provider: "webdav", location, items };
+    } catch {
+      return { configured: false, provider: "webdav", location, items: [] };
+    }
+  }
+}
+
 export function getCloudStorage(): CloudStorage {
   if (!instance) {
-    instance = CLOUD_PROVIDER === "s3" ? new S3Cloud() : new LocalCloud();
+    instance =
+      CLOUD_PROVIDER === "s3" ? new S3Cloud() : CLOUD_PROVIDER === "webdav" ? new WebDavCloud() : new LocalCloud();
   }
   return instance;
 }

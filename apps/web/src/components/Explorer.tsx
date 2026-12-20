@@ -1,15 +1,20 @@
 import { useMemo, useRef, useState } from "react";
 import type { FileInfo, SectionKind, SectionNode } from "@cvgood/shared";
+import { Icon, type IconName } from "@cvgood/ui";
 import { useStore } from "../store/useStore";
 import { createFile, deleteFile, isBinaryPath, isImagePath, renameFile, uploadImage } from "../api/client";
 import { pieceForSection } from "../splitDoc";
 import SourceControlPanel from "./SourceControlPanel";
+import { useI18n } from "../i18n";
 
-const KIND_ICONS: Record<SectionKind, string> = {
-  root: "🗂",
-  preamble: "📄",
+const KIND_ICONS: Partial<Record<SectionKind, IconName>> = {
+  root: "layout",
+  preamble: "file-text",
+  chapter: "book",
+};
+
+const KIND_SYMBOLS: Partial<Record<SectionKind, string>> = {
   part: "Ⅰ",
-  chapter: "📖",
   section: "#",
   subsection: "##",
   subsubsection: "###",
@@ -30,47 +35,55 @@ function FileRow({ file, isMain }: { file: FileInfo; isMain: boolean }) {
   const refreshFiles = useStore((s) => s.refreshFiles);
   const addToast = useStore((s) => s.addToast);
   const current = useStore((s) => s.current);
+  const { t } = useI18n();
   const active = currentFile?.path === file.path;
 
   const onRename = async () => {
     if (!current) return;
-    const name = window.prompt("Rename file", file.name);
+    const name = window.prompt(t("explorer.rename-file-prompt"), file.name);
     if (!name || name === file.name) return;
     try {
       await renameFile(current.meta.id, file.path, name);
       const dir = file.path.slice(0, file.path.lastIndexOf("/") + 1);
       await refreshFiles(dir + name);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to rename file");
+      addToast("error", err instanceof Error ? err.message : t("explorer.rename-failed"));
     }
   };
 
   const onDelete = async () => {
     if (!current) return;
-    if (!window.confirm(`Delete file "${file.name}"?`)) return;
+    if (!window.confirm(t("explorer.delete-file-confirm", { name: file.name }))) return;
     try {
       await deleteFile(current.meta.id, file.path);
       await refreshFiles();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to delete file");
+      addToast("error", err instanceof Error ? err.message : t("explorer.delete-failed"));
     }
   };
 
   const binary = isBinaryPath(file.path);
+  const pdf = file.path.toLowerCase().endsWith(".pdf");
   return (
-    <li className={`file-row ${active ? "file-row-active" : ""} ${binary ? "file-row-binary" : ""}`}>
-      <span className="file-icon">{isImagePath(file.path) ? "🖼" : "🗎"}</span>
-      <button className="file-name" onClick={() => void openFile(file.path)} title={file.path}>
+    <li className={`file-row ${active ? "file-row-active" : ""} ${binary ? "file-row-binary" : ""} ${pdf ? "file-row-pdf" : ""}`}>
+      <span className="file-icon">
+        <Icon name={isImagePath(file.path) ? "image" : pdf ? "file-text" : "file"} size={14} />
+      </span>
+      <button
+        className="file-name"
+        onClick={() => void openFile(file.path)}
+        title={pdf ? t("explorer.preview-pdf", { path: file.path }) : file.path}
+      >
         {file.name}
       </button>
-      {binary && <span className="badge badge-muted">{isImagePath(file.path) ? "img" : "orig"}</span>}
+      {binary && <span className="badge badge-muted">{isImagePath(file.path) ? "img" : pdf ? "PDF" : "orig"}</span>}
       {isMain && <span className="badge badge-main">main</span>}
       <span className="row-actions">
-        <button className="icon-btn" onClick={() => void onRename()} title="Rename file">
-          ✎
+        <button className="icon-btn" onClick={() => void onRename()} title={t("explorer.rename-file")} aria-label={t("explorer.rename-file")}>
+          <Icon name="edit" size={13} />
         </button>
-        <button className="icon-btn" onClick={() => void onDelete()} title="Delete file">
-          ✕
+        <button className="icon-btn" onClick={() => void onDelete()} title={t("explorer.delete-file")} aria-label={t("explorer.delete-file")}>
+          <Icon name="x" size={13} />
         </button>
       </span>
     </li>
@@ -92,19 +105,20 @@ function SectionRow({ node, depth, onSelect }: SectionRowProps) {
   const deleteSection = useStore((s) => s.deleteSection);
   const [expanded, setExpanded] = useState(true);
   const selected = selectedSectionId === node.id;
+  const { t } = useI18n();
 
   const onAddChild = () => {
-    const title = window.prompt("New section title");
+    const title = window.prompt(t("explorer.new-section-title"));
     if (title) void addChildSection(node.id, title.trim());
   };
 
   const onRename = () => {
-    const title = window.prompt("Rename section", node.title);
+    const title = window.prompt(t("explorer.rename-section"), node.title);
     if (title && title.trim() !== node.title) void renameSection(node.id, title.trim());
   };
 
   const onDelete = () => {
-    if (!window.confirm(`Delete section "${node.title}" and its content?`)) return;
+    if (!window.confirm(t("explorer.delete-section-confirm", { title: node.title }))) return;
     void deleteSection(node.id);
   };
 
@@ -118,28 +132,32 @@ function SectionRow({ node, depth, onSelect }: SectionRowProps) {
           <button
             className="tree-chevron"
             onClick={() => setExpanded((v) => !v)}
-            aria-label={expanded ? "Collapse" : "Expand"}
+            aria-label={expanded ? t("catalogue.collapse") : t("catalogue.expand")}
           >
-            {expanded ? "▾" : "▸"}
+            <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} />
           </button>
         ) : (
           <span className="tree-chevron tree-chevron-empty" />
         )}
         <span className="tree-kind" title={node.kind}>
-          {KIND_ICONS[node.kind]}
+          {KIND_ICONS[node.kind] ? (
+            <Icon name={KIND_ICONS[node.kind]!} size={13} />
+          ) : (
+            KIND_SYMBOLS[node.kind]
+          )}
         </span>
         <button className="tree-title" onClick={() => onSelect(node)}>
           {node.title}
         </button>
         <span className="row-actions">
-          <button className="icon-btn" onClick={onAddChild} title="Add child section">
-            +
+          <button className="icon-btn" onClick={onAddChild} title={t("explorer.add-child-section")} aria-label={t("explorer.add-child-section")}>
+            <Icon name="plus" size={13} />
           </button>
-          <button className="icon-btn" onClick={onRename} title="Rename section">
-            ✎
+          <button className="icon-btn" onClick={onRename} title={t("explorer.rename-section-aria")} aria-label={t("explorer.rename-section-aria")}>
+            <Icon name="edit" size={13} />
           </button>
-          <button className="icon-btn" onClick={onDelete} title="Delete section">
-            ✕
+          <button className="icon-btn" onClick={onDelete} title={t("explorer.delete-section")} aria-label={t("explorer.delete-section")}>
+            <Icon name="x" size={13} />
           </button>
         </span>
       </div>
@@ -159,6 +177,7 @@ export default function Explorer({ width }: { width?: number | null }) {
   const addToast = useStore((s) => s.addToast);
   const openFile = useStore((s) => s.openFile);
   const selectSection = useStore((s) => s.selectSection);
+  const { t } = useI18n();
   const [uploading, setUploading] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -182,13 +201,13 @@ export default function Explorer({ width }: { width?: number | null }) {
   if (!current) return null;
 
   const onNewFile = async () => {
-    const name = window.prompt("New file name (e.g. notes.md)");
+    const name = window.prompt(t("explorer.new-file-prompt"));
     if (!name) return;
     try {
       await createFile(current.meta.id, { name: name.trim() });
       await refreshFiles();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to create file");
+      addToast("error", err instanceof Error ? err.message : t("explorer.create-file-failed"));
     }
   };
 
@@ -200,9 +219,9 @@ export default function Explorer({ width }: { width?: number | null }) {
     try {
       const { file: info } = await uploadImage(current.meta.id, file);
       await refreshFiles();
-      addToast("success", `Image uploaded (${info.path}). Insert it with the editor's 🖼 button.`);
+      addToast("success", t("explorer.image-uploaded", { path: info.path }));
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to upload image");
+      addToast("error", err instanceof Error ? err.message : t("explorer.image-upload-failed"));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -215,7 +234,7 @@ export default function Explorer({ width }: { width?: number | null }) {
     if (current.split?.folder === folder) {
       void openFile(current.split.mainFile);
     } else {
-      addToast("info", `${folder}/ holds reference assets — open the main document to edit all sections.`);
+      addToast("info", t("explorer.reference-assets-hint", { folder }));
     }
   };
 
@@ -253,19 +272,19 @@ export default function Explorer({ width }: { width?: number | null }) {
     <aside className="explorer" style={width != null ? { width } : undefined}>
       <section className="explorer-section">
         <header className="explorer-header">
-          <span className="explorer-title">Files</span>
+          <span className="explorer-title">{t("explorer.files")}</span>
           <div className="explorer-header-actions">
             <button
               className="btn btn-xs"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
-              title="Upload an image"
-              aria-label="Upload image"
+              title={t("explorer.upload-image")}
+              aria-label={t("explorer.upload-image-aria")}
             >
-              {uploading ? "…" : "🖼"}
+              {uploading ? "…" : <Icon name="image" size={14} />}
             </button>
             <button className="btn btn-xs" onClick={() => void onNewFile()}>
-              + New file
+              {t("explorer.new-file")}
             </button>
             <input
               ref={fileInputRef}
@@ -292,15 +311,17 @@ export default function Explorer({ width }: { width?: number | null }) {
                   <button
                     className="tree-chevron"
                     onClick={() => toggleFolder(folder)}
-                    aria-label={isOpen ? "Collapse" : "Expand"}
+                    aria-label={isOpen ? t("catalogue.collapse") : t("catalogue.expand")}
                   >
-                    {isOpen ? "▾" : "▸"}
+                    <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={12} />
                   </button>
-                  <span className="file-icon">📁</span>
+                  <span className="file-icon">
+                    <Icon name="folder" size={14} />
+                  </span>
                   <button
                     className="file-name"
                     onClick={() => onOpenFolder(folder)}
-                    title={isDocFolder ? "Open the whole document (all sections)" : `${folder}/ holds reference assets`}
+                    title={isDocFolder ? t("explorer.open-whole-document") : t("explorer.reference-assets", { folder })}
                   >
                     {folder}/
                   </button>
@@ -321,27 +342,27 @@ export default function Explorer({ width }: { width?: number | null }) {
 
       <section className="explorer-section">
         <header className="explorer-header">
-          <span className="explorer-title">Sections</span>
+          <span className="explorer-title">{t("explorer.sections")}</span>
         </header>
         <div className="section-tree">
           <div className="tree-branch">
             <div className="tree-row tree-row-root">
               <span className="tree-chevron tree-chevron-empty" />
               <span className="tree-kind" title="root">
-                🗂
+                <Icon name="layout" size={13} />
               </span>
               <button
                 className="tree-title"
                 onClick={() => void openFile(current.meta.mainFile)}
-                title="Whole document — edit all sections"
+                title={t("explorer.whole-document")}
               >
-                Document
+                {t("explorer.document")}
               </button>
-              {current.split && <span className="badge badge-muted">all sections</span>}
+              {current.split && <span className="badge badge-muted">{t("explorer.all-sections")}</span>}
             </div>
           </div>
           {roots.length === 0 ? (
-            <p className="empty-hint">No sections — add headings to your main file.</p>
+            <p className="empty-hint">{t("explorer.no-sections")}</p>
           ) : (
             roots.map((node) => <SectionRow key={node.id} node={node} depth={0} onSelect={onSelectSection} />)
           )}

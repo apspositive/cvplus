@@ -35,6 +35,12 @@ vi.mock("../api/client", () => ({
   getCloudStatus: vi.fn(),
   cloudPush: vi.fn(),
   cloudPull: vi.fn(),
+  cloudPushBundle: vi.fn(),
+  cloudPullBundle: vi.fn(),
+  exportBundle: vi.fn(),
+  importBundle: vi.fn(),
+  listFolders: vi.fn(),
+  loadCloudStatus: vi.fn(),
   downloadFile: vi.fn(),
   uploadImage: vi.fn(),
   isImagePath: vi.fn(() => false),
@@ -94,10 +100,12 @@ describe("store — auth slice", () => {
   });
 
   it("login sets the user and returns true", async () => {
+    useStore.setState({ authError: "stale error" });
     vi.mocked(client.login).mockResolvedValue({ user });
     const ok = await useStore.getState().login("a@b.dev", "pw");
     expect(ok).toBe(true);
     expect(useStore.getState().user?.email).toBe("a@b.dev");
+    expect(useStore.getState().authError).toBeNull();
   });
 
   it("login failure returns false, toasts and keeps the guest state", async () => {
@@ -106,6 +114,7 @@ describe("store — auth slice", () => {
     expect(ok).toBe(false);
     expect(useStore.getState().user).toBeNull();
     expect(useStore.getState().toasts.some((t) => t.kind === "error")).toBe(true);
+    expect(useStore.getState().authError).toBe("Invalid email or password");
   });
 
   it("logout clears the user and the messaging state", async () => {
@@ -392,5 +401,148 @@ describe("store — preview theme follows the skin (color paper)", () => {
         options: expect.objectContaining({ theme: "color-paper" }),
       }),
     );
+  });
+
+  it("opens a PDF file in the preview pane without fetching it as text", async () => {
+    const pdfFile = { path: "originals/cv.pdf", name: "cv.pdf", size: 2048, updatedAt: "2026-01-01T00:00:00.000Z" };
+    useStore.setState({
+      current: { ...detail, files: [...detail.files, pdfFile] },
+      currentFile: detail.files[0],
+      content: "# old",
+      previewHtml: "<html></html>",
+    });
+    await useStore.getState().openFile(pdfFile.path);
+    expect(useStore.getState().currentFile).toMatchObject({ path: "originals/cv.pdf", name: "cv.pdf" });
+    expect(useStore.getState().content).toBe("");
+    expect(useStore.getState().previewHtml).toBeNull();
+    expect(client.getFile).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a locally rendered preview (not raw text) when the converter fails", async () => {
+    useStore.setState({ content: "# My CV\n\n**Senior** engineer" });
+    vi.mocked(client.convertTo).mockRejectedValue(new Error("Converter unreachable"));
+    await useStore.getState().refreshPreview();
+    const state = useStore.getState();
+    expect(state.previewError).toBeNull();
+    expect(state.previewHtml).toContain("<!doctype html>");
+    expect(state.previewHtml).toContain("<h1>My CV</h1>");
+    expect(state.previewHtml).toContain("<strong>Senior</strong>");
+  });
+});
+
+describe("store — migration bundle slice", () => {
+  const importedProject = {
+    id: "p-new",
+    name: "Imported CV",
+    description: "",
+    mainFile: "main.md",
+    format: "markdown" as const,
+    archived: false,
+    ownerId: "u1",
+    tags: [],
+    published: false,
+    publishedAt: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    stats: null,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useStore.setState({ toasts: [], cloudStatus: null });
+    vi.mocked(client.listProjects).mockResolvedValue([]);
+    vi.mocked(client.listFolders).mockResolvedValue({ folders: [] });
+  });
+
+  it("exportBundle toasts success with the file name and counts", async () => {
+    vi.mocked(client.exportBundle).mockResolvedValue({ filename: "cvplus-bundle-a.cvplus.zip", projects: 2, folders: 1 });
+    const info = await useStore.getState().exportBundle();
+    expect(info?.filename).toBe("cvplus-bundle-a.cvplus.zip");
+    const toast = useStore.getState().toasts.at(-1)!;
+    expect(toast.kind).toBe("success");
+    expect(toast.text).toContain("cvplus-bundle-a.cvplus.zip");
+    expect(toast.text).toContain("2");
+  });
+
+  it("exportBundle toasts the error message and returns null on failure", async () => {
+    vi.mocked(client.exportBundle).mockRejectedValue(new Error("Unauthorized"));
+    const info = await useStore.getState().exportBundle();
+    expect(info).toBeNull();
+    expect(useStore.getState().toasts.at(-1)).toMatchObject({ kind: "error", text: "Unauthorized" });
+  });
+
+  it("importBundle toasts success, reloads projects and folders, returns the result", async () => {
+    const result = { imported: [importedProject], folders: ["Work"], errors: [], total: 1 };
+    vi.mocked(client.importBundle).mockResolvedValue(result);
+    const file = new File(["zip"], "bundle.cvplus.zip");
+    const res = await useStore.getState().importBundle(file, "bundle.cvplus.zip");
+    expect(res).toBe(result);
+    expect(client.importBundle).toHaveBeenCalledWith(file, "bundle.cvplus.zip");
+    expect(client.listProjects).toHaveBeenCalled();
+    expect(client.listFolders).toHaveBeenCalled();
+    expect(useStore.getState().toasts.at(-1)).toMatchObject({ kind: "success" });
+    expect(useStore.getState().toasts.at(-1)!.text).toContain("1");
+  });
+
+  it("importBundle with per-project errors toasts a partial-import info message", async () => {
+    vi.mocked(client.importBundle).mockResolvedValue({
+      imported: [importedProject],
+      folders: [],
+      errors: [{ project: "Bad", error: "unsafe file path in bundle" }],
+      total: 2,
+    });
+    await useStore.getState().importBundle(new File(["zip"], "b.zip"));
+    expect(useStore.getState().toasts.at(-1)).toMatchObject({ kind: "info" });
+  });
+
+  it("importBundle toasts an error and returns null when the upload fails", async () => {
+    vi.mocked(client.importBundle).mockRejectedValue(new Error("Not a CV Plus migration bundle"));
+    const res = await useStore.getState().importBundle(new File(["x"], "bad.zip"));
+    expect(res).toBeNull();
+    expect(useStore.getState().toasts.at(-1)).toMatchObject({ kind: "error", text: "Not a CV Plus migration bundle" });
+  });
+
+  it("cloudPushBundle toasts success and reloads cloud status", async () => {
+    vi.mocked(client.cloudPushBundle).mockResolvedValue({ key: "cvplus-bundle-2026", projects: 3, folders: 2, size: 10 });
+    vi.mocked(client.getCloudStatus).mockResolvedValue({ provider: "local", configured: true, location: "/tmp/cloud", items: [] });
+    const res = await useStore.getState().cloudPushBundle();
+    expect(res).toEqual({ key: "cvplus-bundle-2026", projects: 3 });
+    expect(client.getCloudStatus).toHaveBeenCalled();
+    expect(useStore.getState().cloudStatus?.configured).toBe(true);
+    expect(useStore.getState().toasts.at(-1)).toMatchObject({ kind: "success" });
+  });
+
+  it("cloudPushBundle surfaces errors honestly", async () => {
+    vi.mocked(client.cloudPushBundle).mockRejectedValue(new Error("Cloud storage is not configured"));
+    const res = await useStore.getState().cloudPushBundle();
+    expect(res).toBeNull();
+    expect(useStore.getState().toasts.at(-1)).toMatchObject({ kind: "error", text: "Cloud storage is not configured" });
+  });
+
+  it("cloudPullBundle restores, reloads lists and cloud status", async () => {
+    const result = { imported: [importedProject], folders: [], errors: [], total: 1 };
+    vi.mocked(client.cloudPullBundle).mockResolvedValue(result);
+    vi.mocked(client.getCloudStatus).mockResolvedValue({ provider: "local", configured: true, location: "/tmp/cloud", items: [] });
+    const res = await useStore.getState().cloudPullBundle("cvplus-bundle-2026");
+    expect(res).toBe(result);
+    expect(client.cloudPullBundle).toHaveBeenCalledWith("cvplus-bundle-2026");
+    expect(client.listProjects).toHaveBeenCalled();
+    expect(client.getCloudStatus).toHaveBeenCalled();
+  });
+
+  it("cloudPullBundle reports a refused single-document archive as an error", async () => {
+    vi.mocked(client.cloudPullBundle).mockRejectedValue(new Error("This cloud item is not a migration bundle"));
+    const res = await useStore.getState().cloudPullBundle("alex-cv.zip");
+    expect(res).toBeNull();
+    expect(useStore.getState().toasts.at(-1)).toMatchObject({ kind: "error" });
+  });
+
+  it("openSettings focuses a requested tab and closeSettings clears it", () => {
+    useStore.getState().openSettings("cloud");
+    expect(useStore.getState()).toMatchObject({ settingsOpen: true, settingsTab: "cloud" });
+    useStore.getState().closeSettings();
+    expect(useStore.getState()).toMatchObject({ settingsOpen: false, settingsTab: null });
+    useStore.getState().openSettings();
+    expect(useStore.getState()).toMatchObject({ settingsOpen: true, settingsTab: null });
   });
 });

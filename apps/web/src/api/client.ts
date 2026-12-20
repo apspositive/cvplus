@@ -1,15 +1,20 @@
 /**
- * Thin typed fetch wrapper for the CVgood Node.js API.
+ * Thin typed fetch wrapper for the CV Plus Node.js API.
  * Every endpoint from docs/api-contract.md ("Node.js API — endpoints")
  * is exposed as a typed function below.
  */
 import { exportTheme } from "../previewSkin";
 import type {
+  AiBrowserInstallResult,
+  AiBrowserStatus,
+  AiProviderId,
   AiSettings,
   AiSettingsPublic,
+  AiTestResult,
   ActivityEntry,
   AuditEntry,
   AuthResponse,
+  BundleImportResult,
   ChatChunk,
   ChatRequest,
   CloudStatus,
@@ -17,6 +22,7 @@ import type {
   CommitResult,
   ConversationSummary,
   ConversionRequest,
+  DemoAccountsResponse,
   ConversionResult,
   DocFormat,
   DocVersion,
@@ -25,11 +31,13 @@ import type {
   ExtractTextResult,
   FileChange,
   FileInfo,
+  FoldersResponse,
   HealthResponse,
   HrCandidateDetail,
   HrCandidateItem,
   HrNote,
   HrSearchResult,
+  LicenseStatusResponse,
   Message,
   OAuthProvidersResponse,
   PageOrientation,
@@ -40,7 +48,11 @@ import type {
   ProjectMeta,
   PublishStatus,
   SectionOperation,
+  ShareLink,
+  SharedDocument,
   SplitInfo,
+  TemplateDetail,
+  TemplateInfo,
   ToolsInfo,
   User,
   UserRole,
@@ -118,7 +130,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const res = await fetch(normalize(path), { ...init, headers, body });
   if (!res.ok) {
     handleUnauthorized(res, path);
-    throw new Error(await errorMessage(res));
+    const err = new Error(await errorMessage(res)) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return (await res.json()) as T;
 }
@@ -155,9 +169,40 @@ export function listProjects(archived = false): Promise<ProjectMeta[]> {
   return request<ProjectMeta[]>(`/projects?archived=${archived}`);
 }
 
+/** Soft-deleted documents (Trash view). */
+export function listTrash(): Promise<ProjectMeta[]> {
+  return request<ProjectMeta[]>("/projects?trashed=true");
+}
+
+/* ------------------------------------------------------------------ */
+/* Document folders (file-system-like catalogue)                       */
+/* ------------------------------------------------------------------ */
+
+export function listFolders(): Promise<FoldersResponse> {
+  return request<FoldersResponse>("/folders");
+}
+
+export function createFolder(path: string): Promise<FoldersResponse> {
+  return request<FoldersResponse>("/folders", { method: "POST", json: { path } });
+}
+
+export function renameFolder(from: string, to: string): Promise<FoldersResponse> {
+  return request<FoldersResponse>("/folders", { method: "PATCH", json: { from, to } });
+}
+
+export function deleteFolder(path: string): Promise<FoldersResponse & { trashedCount: number }> {
+  return request<FoldersResponse & { trashedCount: number }>(`/folders?path=${encodeURIComponent(path)}`, {
+    method: "DELETE",
+  });
+}
+
 export interface CreateProjectInput {
   name: string;
   format?: "markdown" | "latex" | "html";
+  /** Optional built-in template id (CV templates); overrides format. */
+  templateId?: string;
+  /** Optional catalogue folder path (null/empty = root). */
+  folder?: string | null;
 }
 
 export function createProject(input: CreateProjectInput): Promise<ProjectMeta> {
@@ -168,11 +213,21 @@ export function getProject(id: string): Promise<ProjectDetail> {
   return request<ProjectDetail>(`/projects/${encodeURIComponent(id)}`);
 }
 
+/** Styled HTML preview of a project's main document (for catalogue thumbnails). */
+export function getProjectPreview(id: string): Promise<{ html: string; format?: DocFormat; warning?: string }> {
+  return request<{ html: string; format?: DocFormat; warning?: string }>(
+    `/projects/${encodeURIComponent(id)}/preview`,
+  );
+}
+
 export interface UpdateProjectInput {
   name?: string;
   description?: string;
   archived?: boolean;
   commitMode?: CommitMode;
+  starred?: boolean;
+  folder?: string | null;
+  trashed?: boolean;
 }
 
 export function updateProject(id: string, patch: UpdateProjectInput): Promise<ProjectMeta> {
@@ -186,7 +241,58 @@ export function deleteProject(id: string): Promise<OkResult> {
   return request<OkResult>(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+/** Duplicate a document (optionally with a new name / target folder). */
+export function copyProject(id: string, options: { name?: string; folder?: string | null } = {}): Promise<ProjectMeta> {
+  return request<ProjectMeta>(`/projects/${encodeURIComponent(id)}/copy`, { method: "POST", json: options });
+}
+
+/** Create or refresh a read-only share link (snapshot of the main file). */
+export function shareProject(id: string): Promise<ShareLink> {
+  return request<ShareLink>(`/projects/${encodeURIComponent(id)}/share`, { method: "POST" });
+}
+
+export function unshareProject(id: string): Promise<OkResult> {
+  return request<OkResult>(`/projects/${encodeURIComponent(id)}/share`, { method: "DELETE" });
+}
+
+/** Public read-only snapshot lookup (no auth required). */
+export function getShared(token: string): Promise<SharedDocument> {
+  return request<SharedDocument>(`/shared/${encodeURIComponent(token)}`);
+}
+
 /** URL for the GET download endpoint (zip / md / latex / html). */
+interface DesktopPrintPayload {
+  html: string;
+  filename: string;
+  print?: PrintExportOptions;
+}
+
+interface DesktopBridge {
+  isDesktop?: boolean;
+  /** Print the styled HTML export to PDF with Chromium (exact CSS match). */
+  printPdf?: (payload: DesktopPrintPayload) => Promise<{ saved?: boolean; canceled?: boolean; path?: string }>;
+  /** Open the storefront pricing page or the license portal in the system browser. */
+  licenseOpen?: (target: "purchase" | "portal") => Promise<void> | void;
+}
+
+declare global {
+  interface Window {
+    cvplus?: DesktopBridge;
+  }
+}
+
+function filenameFromDisposition(header: string | null, fallback: string): string {
+  const match = header?.match(/filename="?([^";]+)"?/i);
+  return match?.[1]?.trim() || fallback;
+}
+
+/** Fetch the styled HTML export (same document the desktop PDF printer uses). */
+export async function fetchExportHtml(id: string, print?: PrintExportOptions): Promise<string> {
+  const res = await fetch(exportUrl(id, "html", print), { credentials: "include" });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.text();
+}
+
 export function exportUrl(id: string, format: ExportFormat, print?: PrintExportOptions): string {
   // Exports follow the *preview skin* the user chose (white "paper" by
   // default, sepia, dark, or the app theme), so the download matches the
@@ -202,8 +308,32 @@ export function exportUrl(id: string, format: ExportFormat, print?: PrintExportO
  * Trigger an export download. Non-PDF formats are plain GET downloads and
  * work fine via `window.open`; PDF is fetched to a blob and saved locally.
  */
+async function printPdfDesktop(id: string, print?: PrintExportOptions): Promise<void> {
+  const bridge = typeof window !== "undefined" ? window.cvplus?.printPdf : undefined;
+  if (!bridge) return;
+  try {
+    // Fetch the exact styled HTML export (preset/template CSS, inlined images,
+    // print page settings) and print it through Chromium so the PDF matches
+    // the HTML export pixel-for-pixel.
+    const res = await fetch(exportUrl(id, "html", print), { credentials: "include" });
+    if (!res.ok) throw new Error(await errorMessage(res));
+    const html = await res.text();
+    const htmlName = filenameFromDisposition(res.headers?.get?.("content-disposition") ?? null, "document.html");
+    const filename = htmlName.replace(/\.html?$/i, ".pdf") || "document.pdf";
+    const result = await bridge({ html, filename, print });
+    if (result?.canceled) return;
+  } catch {
+    // Chromium printing unavailable/failed — fall back to the server exporter.
+    await downloadFile(exportUrl(id, "pdf", print));
+  }
+}
+
 export function exportProject(id: string, format: ExportFormat, print?: PrintExportOptions): void {
   if (format === "pdf") {
+    if (typeof window !== "undefined" && window.cvplus?.printPdf) {
+      void printPdfDesktop(id, print);
+      return;
+    }
     void downloadFile(exportUrl(id, format, print));
     return;
   }
@@ -273,10 +403,10 @@ export function getFile(id: string, path: string): Promise<FileContent> {
   return request<FileContent>(`/projects/${encodeURIComponent(id)}/files/${encodePath(path)}`);
 }
 
-export function saveFile(id: string, path: string, content: string): Promise<FileInfo> {
+export function saveFile(id: string, path: string, content: string, revision?: { expected: string; label: string }): Promise<FileInfo> {
   return request<FileInfo>(`/projects/${encodeURIComponent(id)}/files/${encodePath(path)}`, {
     method: "PUT",
-    json: { content },
+    json: { content, ...(revision ? { revision } : {}) },
   });
 }
 
@@ -334,6 +464,112 @@ export function splitDocument(id: string): Promise<ProjectDetail> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Templates applied to an existing document (non-destructive)         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Apply a template's layout to an existing document without losing the
+ * content: the server saves the previous version in History and returns the
+ * updated project detail (new main file in the template's format).
+ *
+ * Pass the previewed `sourceHash` (and optionally the exact `content` buffer
+ * it was rendered from) so apply is refused if the document changed since the
+ * preview — a stale preview is never applied.
+ */
+export function applyTemplate(
+  id: string,
+  templateId: string,
+  opts?: { content?: string; sourceHash?: string },
+): Promise<ProjectDetail> {
+  return request<ProjectDetail>(`/projects/${encodeURIComponent(id)}/apply-template`, {
+    method: "POST",
+    json: {
+      templateId,
+      ...(opts?.content !== undefined ? { content: opts.content } : {}),
+      ...(opts?.sourceHash !== undefined ? { sourceHash: opts.sourceHash } : {}),
+    },
+  });
+}
+
+export interface TemplatePreviewResponse {
+  preview: true;
+  templateId: string;
+  templateName: string;
+  format: "html";
+  /** The restyled document — nothing was written on the server. */
+  content: string;
+  /** Hash of the exact source that was rendered — pass it back to apply. */
+  sourceHash: string;
+}
+
+/**
+ * Preview applying a template to the current document without changing
+ * anything on the server (same validation as the real apply). Pass the live
+ * editor `content` to preview unsaved edits (before autosave completes).
+ */
+export function previewTemplate(id: string, templateId: string, content?: string): Promise<TemplatePreviewResponse> {
+  return request<TemplatePreviewResponse>(`/projects/${encodeURIComponent(id)}/apply-template`, {
+    method: "POST",
+    json: { templateId, preview: true, ...(content !== undefined ? { content } : {}) },
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Target page count workflow                                          */
+/* ------------------------------------------------------------------ */
+
+export interface PageAssistResponse {
+  /** False when no AI provider is configured/usable — with an honest message. */
+  available: boolean;
+  suggestion?: string | null;
+  suggestedPages?: number | null;
+  message?: string | null;
+}
+
+export const CV_LANGUAGES = ["English", "Czech", "Slovak", "German", "French", "Spanish", "Polish", "Russian", "Ukrainian", "Italian", "Portuguese"] as const;
+export type CvLanguage = (typeof CV_LANGUAGES)[number];
+export type PageDirection = "auto" | "compact" | "expand";
+
+/** Reuse the web PDF export rendering preferences when measuring. */
+function revisionUrl(id: string, action: string, print?: PrintExportOptions): string {
+  const [, query] = exportUrl(id, "pdf", print).split("?");
+  return `/projects/${encodeURIComponent(id)}/${action}?${query}`;
+}
+
+/** Ask the configured AI to compact/expand the file without applying it. */
+export function pageAssist(id: string, path: string, targetPages: number, draft?: {
+  content: string;
+  direction: PageDirection;
+  print?: PrintExportOptions;
+}): Promise<PageAssistResponse> {
+  const { print, ...source } = draft ?? {};
+  return request<PageAssistResponse>(revisionUrl(id, "page-assist", print), {
+    method: "POST",
+    json: { path, targetPages, ...source },
+  });
+}
+
+export function translateCv(id: string, path: string, language: CvLanguage, content: string): Promise<PageAssistResponse> {
+  return request<PageAssistResponse>(`/projects/${encodeURIComponent(id)}/translate-cv`, {
+    method: "POST",
+    json: { path, language, content },
+  });
+}
+
+export interface MeasurePagesResponse {
+  available: boolean;
+  pages?: number | null;
+  message?: string | null;
+}
+
+export function measurePages(id: string, path: string, draft?: { content: string; print?: PrintExportOptions }): Promise<MeasurePagesResponse> {
+  return request<MeasurePagesResponse>(revisionUrl(id, "measure-pages", draft?.print), {
+    method: "POST",
+    json: { path, ...(draft ? { content: draft.content } : {}) },
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* Conversion                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -359,6 +595,38 @@ export function getAiProviders(): Promise<AiSettingsPublic> {
 
 export function putAiSettings(settings: AiSettings): Promise<AiSettingsPublic> {
   return request<AiSettingsPublic>("/ai/settings", { method: "PUT", json: settings });
+}
+
+/** Round-trip used by Settings → Test connection (never leaks the API key). */
+export function testAiConnection(input: { provider?: AiProviderId; model?: string }): Promise<AiTestResult> {
+  return request<AiTestResult>("/ai/test", { method: "POST", json: input });
+}
+
+/** Which Chromium Browser (Gemini web) mode will drive. */
+export function getBrowserStatus(): Promise<AiBrowserStatus> {
+  return request<AiBrowserStatus>("/ai/browser/status");
+}
+
+/** Install the Playwright-managed Chromium used by Browser (Gemini web) mode. */
+export function installBrowserChromium(): Promise<AiBrowserInstallResult> {
+  return request<AiBrowserInstallResult>("/ai/browser/install", { method: "POST" });
+}
+
+/** Open the dedicated Gemini-web browser profile so the user can sign in once. */
+export function openBrowserForSignIn(): Promise<{ ok: boolean; message?: string; error?: string }> {
+  return request<{ ok: boolean; message?: string; error?: string }>("/ai/browser/open", { method: "POST" });
+}
+
+/* ------------------------------------------------------------------ */
+/* Document templates                                                  */
+/* ------------------------------------------------------------------ */
+
+export function getTemplates(): Promise<{ templates: TemplateInfo[] }> {
+  return request<{ templates: TemplateInfo[] }>("/templates");
+}
+
+export function getTemplate(id: string): Promise<TemplateDetail> {
+  return request<TemplateDetail>(`/templates/${encodeURIComponent(id)}`);
 }
 
 /**
@@ -439,6 +707,72 @@ export function cloudPull(key: string): Promise<ProjectMeta> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Migration bundle (all documents → one portable archive)             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Download the signed-in user's whole workspace (documents, files, version
+ * history, folders) as one portable migration bundle archive, to restore on
+ * another device via `importBundle`.
+ */
+export async function exportBundle(): Promise<{ filename: string; projects: number; folders: number }> {
+  const res = await fetch(normalize("/bundle/export"));
+  if (!res.ok) {
+    const err = new Error(await errorMessage(res)) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  const blob = await res.blob();
+  const filename =
+    filenameFromDisposition(res.headers?.get?.("content-disposition") ?? null, "cvplus-bundle.cvplus.zip") ||
+    "cvplus-bundle.cvplus.zip";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return {
+    filename,
+    projects: Number(res.headers?.get?.("x-bundle-projects") ?? 0),
+    folders: Number(res.headers?.get?.("x-bundle-folders") ?? 0),
+  };
+}
+
+/**
+ * Restore a migration bundle archive into this workspace. Projects are
+ * recreated as new documents (fresh ids); existing documents are never
+ * overwritten.
+ */
+export async function importBundle(file: File | Blob, filename = "bundle.cvplus.zip"): Promise<BundleImportResult> {
+  const form = new FormData();
+  form.append("file", file, filename);
+  const res = await fetch(normalize("/bundle/import"), { method: "POST", body: form });
+  if (!res.ok) {
+    const err = new Error(await errorMessage(res)) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return (await res.json()) as BundleImportResult;
+}
+
+/** Back up the whole workspace to cloud storage as a migration bundle. */
+export function cloudPushBundle(): Promise<{ key: string; projects: number; folders: number; size: number }> {
+  return request<{ key: string; projects: number; folders: number; size: number }>("/cloud/push-bundle", {
+    method: "POST",
+    json: {},
+  });
+}
+
+/** Restore a migration bundle stored in cloud storage (fresh project ids). */
+export function cloudPullBundle(key: string): Promise<BundleImportResult> {
+  return request<BundleImportResult>("/cloud/pull-bundle", { method: "POST", json: { key } });
+}
+
+/* ------------------------------------------------------------------ */
 /* Download helper                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -448,15 +782,33 @@ export async function downloadFile(path: string, filename?: string): Promise<voi
   if (!res.ok) {
     throw new Error(await errorMessage(res));
   }
+  // The server attaches converter warnings (e.g. the PDF fallback could not
+  // embed images) — relay them so the UI can show an honest notice.
+  const warning = res.headers?.get?.("x-export-warning");
+  if (warning && typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("cvplus:export-warning", { detail: decodeURIComponent(warning) }),
+      );
+    } catch {
+      // CustomEvent unavailable — the download itself still succeeds.
+    }
+  }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  if (filename) a.download = filename;
+  // Always name the download: without `download` the browser navigates the
+  // current tab to the blob (unmounting the app and hiding the warning
+  // toast). Fall back to the server's Content-Disposition name.
+  a.download =
+    filename || filenameFromDisposition(res.headers?.get?.("content-disposition") ?? null, "download");
+  a.rel = "noopener";
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Revoke after the click has been processed so the download is not aborted.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -504,6 +856,7 @@ export function formatOfPath(path: string): DocFormat {
   const lower = path.toLowerCase();
   if (lower.endsWith(".tex")) return "latex";
   if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
+  if (lower.endsWith(".pdf")) return "pdf";
   return "markdown";
 }
 
@@ -526,6 +879,39 @@ export function register(input: { email: string; password: string; name?: string
 
 export function login(input: { email: string; password: string }): Promise<AuthResponse> {
   return request<AuthResponse>("/auth/login", { method: "POST", json: input });
+}
+
+/** Demo accounts offered for one-click sign-in (empty when SEED_DEMO=false). */
+export function getDemoAccounts(): Promise<DemoAccountsResponse> {
+  return request<DemoAccountsResponse>("/auth/demo-accounts");
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop license (Second Life storefront entitlement)                */
+/* ------------------------------------------------------------------ */
+
+export function getLicenseStatus(): Promise<LicenseStatusResponse> {
+  return request<LicenseStatusResponse>("/license/status");
+}
+
+/** Activate a license key. A 403 response still carries a status body. */
+export async function activateLicense(key: string): Promise<LicenseStatusResponse> {
+  const res = await fetch(normalize("/license/activate"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key }),
+  });
+  const body = (await res.json().catch(() => null)) as (LicenseStatusResponse & { error?: string }) | null;
+  if (body && typeof body.status === "string") return body;
+  throw new Error(body?.error || `Activation failed (${res.status})`);
+}
+
+export function deactivateLicense(): Promise<LicenseStatusResponse> {
+  return request<LicenseStatusResponse>("/license/deactivate", { method: "POST" });
+}
+
+export function retryLicense(): Promise<LicenseStatusResponse> {
+  return request<LicenseStatusResponse>("/license/retry", { method: "POST" });
 }
 
 export function logout(): Promise<{ ok: boolean }> {
@@ -571,8 +957,8 @@ export function getVersion(id: string, versionId: string): Promise<{ version: Do
   return request<{ version: DocVersion }>(`/projects/${encodeURIComponent(id)}/history/${encodeURIComponent(versionId)}`);
 }
 
-export function restoreVersion(id: string, versionId: string): Promise<{ version: DocVersionSummary; content: string }> {
-  return request<{ version: DocVersionSummary; content: string }>(
+export function restoreVersion(id: string, versionId: string): Promise<{ version: DocVersionSummary; content: string; mainFile?: string }> {
+  return request<{ version: DocVersionSummary; content: string; mainFile?: string }>(
     `/projects/${encodeURIComponent(id)}/history/${encodeURIComponent(versionId)}/restore`,
     { method: "POST" },
   );

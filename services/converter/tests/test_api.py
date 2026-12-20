@@ -168,6 +168,33 @@ def test_convert_html_standalone_wraps_with_styles():
     assert "Body." in content
 
 
+def test_convert_html_standalone_keeps_full_document_styles():
+    html = (
+        "<!doctype html><html><head><style>.page{display:grid;color:#0f766e}</style></head>"
+        "<body><div class=\"page\"><h1>CV</h1></div></body></html>"
+    )
+    r = client.post(
+        "/convert/to",
+        json={
+            "from": "html",
+            "to": "html",
+            "content": html,
+            "options": {
+                "standalone": True,
+                "print": {"paperSize": "letter", "orientation": "landscape", "pages": 1},
+            },
+        },
+    )
+    assert r.status_code == 200
+    content = r.json()["content"]
+    assert content.startswith("<!doctype html>")
+    assert ".page{display:grid;color:#0f766e}" in content
+    assert "data-cvplus-print" in content
+    assert "@page { size: Letter landscape; }" in content
+    # Not nested inside the app document chrome.
+    assert 'class="doc-header"' not in content
+
+
 def test_convert_html_print_optimized():
     r = client.post(
         "/convert/to",
@@ -287,3 +314,56 @@ def test_extract_text_invalid_base64_422():
     r = client.post("/extract-text", json={"base64": "!!!not base64!!!"})
     assert r.status_code == 422
     assert "base64" in r.json()["detail"].lower()
+
+
+def test_pdf_info_counts_pages_and_text():
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.drawString(72, 720, "Page one text")
+    c.showPage()
+    c.drawString(72, 720, "Page two text")
+    c.save()
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    r = client.post("/pdf/info", json={"base64": b64})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["pages"] == 2
+    assert body["has_text"] is True
+    assert body["text_len"] > 0
+
+
+def test_pdf_info_scanned_pdf_has_no_text():
+    # A page with no text at all models a scanned/image-only PDF.
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.rect(50, 50, 100, 100)
+    c.showPage()
+    c.save()
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    r = client.post("/pdf/info", json={"base64": b64})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["pages"] == 1
+    assert body["has_text"] is False
+    assert body["text_len"] == 0
+
+
+def test_pdf_info_invalid_422():
+    r = client.post("/pdf/info", json={"base64": base64.b64encode(b"not a pdf").decode("ascii")})
+    assert r.status_code == 422
+
+
+def test_pdf_from_html_keeps_list_items():
+    # Regression: the reportlab fallback used to build empty ListItems and drop
+    # every bullet's text from the generated PDF.
+    html = "<!doctype html><html><body><h1>Jordan Doe</h1><ul><li>Built payment systems</li><li>Owned design systems</li></ul></body></html>"
+    r = client.post("/convert/to", json={"from": "html", "to": "pdf", "content": html})
+    assert r.status_code == 200
+    pdf_b64 = r.json()["base64"]
+    ex = client.post("/extract-text", json={"base64": pdf_b64})
+    assert ex.status_code == 200
+    text = ex.json()["text"]
+    assert "Built payment systems" in text
+    assert "Owned design systems" in text

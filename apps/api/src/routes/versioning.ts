@@ -1,7 +1,9 @@
 import { Router } from "express";
 import type { Request } from "express";
 import { requireAuth, assertOwner, type AuthUser } from "../auth/middleware";
-import { getProject, writeFile } from "../storage/storage";
+import { getProject, recomputeStats, saveProjectMeta, writeFile } from "../storage/storage";
+import { syncSplitAfterChange } from "../storage/split";
+import type { DocFormat } from "@cvgood/shared";
 import { getVersion, listVersions, restoreVersion, toSummary } from "../storage/history";
 import { listAudit, appendAudit } from "../storage/audit";
 import { appendActivity } from "../storage/activity";
@@ -49,8 +51,24 @@ router.post(
   asyncHandler(async (req, res) => {
     const meta = access(req, req.user as AuthUser);
     const actor = (req.user as { id: string }).id;
-    const restored = restoreVersion(meta.id, req.params.versionId, actor);
+    const source = getVersion(meta.id, req.params.versionId);
+    if (!source) throw new HttpError(404, "Version not found");
+    // Previously written template snapshots did not carry primary-file metadata.
+    let legacyFormat: DocFormat | undefined;
+    if (/^(Applied template|Before applying template) /.test(source.message)) {
+      if (/\.html?$/i.test(source.filePath)) legacyFormat = "html";
+      else if (/\.(tex|latex)$/i.test(source.filePath)) legacyFormat = "latex";
+      else if (/\.(md|markdown)$/i.test(source.filePath)) legacyFormat = "markdown";
+    }
+    const restored = restoreVersion(meta.id, source.id, actor, legacyFormat);
     writeFile(meta.id, restored.filePath, restored.content);
+    const switchedMain = !!restored.primaryFormat && restored.filePath !== meta.mainFile;
+    if (switchedMain && restored.primaryFormat) {
+      const current = getProject(meta.id);
+      saveProjectMeta({ ...current, mainFile: restored.filePath, format: restored.primaryFormat });
+    }
+    await syncSplitAfterChange(meta.id, restored.filePath);
+    await recomputeStats(meta.id);
     appendAudit(meta.id, actor, "restore", `${restored.filePath} <- ${req.params.versionId}`);
     appendActivity({
       actorId: actor,
@@ -61,7 +79,7 @@ router.post(
     });
     const version = getVersion(meta.id, restored.id);
     if (!version) throw new HttpError(500, "Restored version not found");
-    res.json({ version: toSummary(version), content: version.content });
+    res.json({ version: toSummary(version), content: version.content, ...(switchedMain ? { mainFile: restored.filePath } : {}) });
   }),
 );
 

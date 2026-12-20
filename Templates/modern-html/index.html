@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — CV</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 10pt; line-height: 1.55; color: #10211f; background: #eef4f3; }
+    .page { max-width: 210mm; margin: 24px auto; padding: 13mm 15mm; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12); }
+    header { border-bottom: 3px solid #1b63b8; padding-bottom: 0.9rem; margin-bottom: 1rem; }
+    h1 { margin: 0 0 0.2rem; font-size: 25pt; letter-spacing: -0.02em; }
+    .headline { color: #1b63b8; font-weight: 600; margin: 0 0 0.45rem; }
+    .contact { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; color: #4f6e6c; font-size: 9pt; }
+    .contact a { color: #1b63b8; text-decoration: none; }
+    h2 { margin: 1.1rem 0 0.45rem; font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: #1b63b8; }
+    p { margin: 0.4rem 0; }
+    ul { margin: 0.3rem 0 0; padding-left: 1.15rem; }
+    li { margin: 0.14rem 0; }
+    .entry { margin-bottom: 0.75rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: baseline; }
+    .entry-title { font-weight: 700; }
+    .entry-meta { color: #4f6e6c; font-size: 9pt; }
+    .entry-sub { color: #4f6e6c; font-size: 9pt; }
+    .skill-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.2rem 1.5rem; }
+    @media print {
+      body { background: #fff; font-size: 9.5pt; }
+      .page { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Your Name</h1>
+      <p class="headline">Your Headline</p>
+      <div class="contact">
+        <span>City, Country</span>
+        <a href="mailto:you@example.com">you@example.com</a>
+        <span>+1 234 567 890</span>
+        <a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a>
+        <a href="https://github.com/yourname">github.com/yourname</a>
+      </div>
+    </header>
+
+    <section>
+      <h2>Summary</h2>
+      <p>Short professional summary (2–3 sentences) describing your experience, strengths and the role you are targeting.</p>
+    </section>
+
+    <section>
+      <h2>Experience</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Job Title — Company Name</span><span class="entry-meta">Month YYYY – Present</span></div>
+        <div class="entry-sub">City, Country</div>
+        <ul>
+          <li>Achievement or responsibility with a concrete outcome.</li>
+          <li>Another achievement, quantified where possible.</li>
+        </ul>
+      </div>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Previous Job Title — Previous Company</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+        <div class="entry-sub">City, Country</div>
+        <ul>
+          <li>Relevant achievement or responsibility.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Education</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Degree — University Name</span><span class="entry-meta">Year – Year</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Skills</h2>
+      <div class="skill-grid">
+        <div><strong>Languages:</strong> ...</div>
+        <div><strong>Frameworks:</strong> ...</div>
+        <div><strong>Tools:</strong> ...</div>
+        <div><strong>Other:</strong> ...</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Projects</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Project Name</span><span class="entry-meta">link</span></div>
+        <ul>
+          <li>What it does, the technologies used and the measurable result.</li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

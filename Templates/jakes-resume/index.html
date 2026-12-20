@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — Resume</title>
+  <style>
+    @page { size: A4; margin: 13mm; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Latin Modern Roman", "Times New Roman", Georgia, serif; font-size: 10.5pt; line-height: 1.4; color: #111; background: #f3f4f6; }
+    .page { max-width: 210mm; margin: 24px auto; padding: 14mm 15mm; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12); }
+    header { text-align: center; margin-bottom: 0.8rem; }
+    h1 { margin: 0; font-size: 22pt; font-variant: small-caps; letter-spacing: 0.03em; }
+    .contact { margin-top: 0.2rem; font-size: 9.5pt; color: #222; }
+    .contact a { color: #111; text-decoration: underline; }
+    h2 { margin: 1rem 0 0.35rem; padding-bottom: 0.15rem; border-bottom: 1px solid #111; font-size: 11pt; font-variant: small-caps; letter-spacing: 0.06em; text-align: left; }
+    .entry { margin-bottom: 0.55rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+    .entry-title { font-weight: 700; }
+    .entry-meta { font-size: 9.5pt; white-space: nowrap; }
+    .entry-sub { font-style: italic; font-size: 9.5pt; }
+    ul { margin: 0.2rem 0 0; padding-left: 1.15rem; }
+    li { margin: 0.12rem 0; }
+    p { margin: 0.35rem 0; }
+    .skills-row { margin: 0.25rem 0; }
+    @media print {
+      body { background: #fff; font-size: 10pt; }
+      .page { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Your Name</h1>
+      <div class="contact">
+        +1 234 567 890 &nbsp;|&nbsp; <a href="mailto:you@example.com">you@example.com</a> &nbsp;|&nbsp;
+        <a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a> &nbsp;|&nbsp;
+        <a href="https://github.com/yourname">github.com/yourname</a>
+      </div>
+    </header>
+
+    <section>
+      <h2>Education</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">University Name</span><span class="entry-meta">City, Country</span></div>
+        <div class="entry-head"><span class="entry-sub">Degree</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+        <ul>
+          <li>Relevant coursework, honours or GPA.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Experience</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Job Title</span><span class="entry-meta">Month YYYY – Present</span></div>
+        <div class="entry-head"><span class="entry-sub">Company Name</span><span class="entry-meta">City, Country</span></div>
+        <ul>
+          <li>Impact-focused bullet with a concrete result.</li>
+          <li>Another achievement, quantified where possible.</li>
+        </ul>
+      </div>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Previous Job Title</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+        <div class="entry-head"><span class="entry-sub">Previous Company</span><span class="entry-meta">City, Country</span></div>
+        <ul>
+          <li>Relevant achievement or responsibility.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Projects</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Project Name</span><span class="entry-meta">Month YYYY</span></div>
+        <div class="entry-sub">Technologies used</div>
+        <ul>
+          <li>One or two lines describing what it does and the outcome.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Technical Skills</h2>
+      <div class="skills-row"><strong>Languages:</strong> ...</div>
+      <div class="skills-row"><strong>Frameworks &amp; Tools:</strong> ...</div>
+      <div class="skills-row"><strong>Other:</strong> ...</div>
+    </section>
+  </div>
+</body>
+</html>

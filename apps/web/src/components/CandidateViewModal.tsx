@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { HrCandidateDetail, HrCandidateItem, HrNote } from "@cvgood/shared";
+import { Icon } from "@cvgood/ui";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 import {
   addNote,
   convertTo,
@@ -15,6 +17,7 @@ import {
 /** Notes panel for one candidate — only the current HR's own private notes. */
 export function NotesPanel({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const addToast = useStore((s) => s.addToast);
+  const { t } = useI18n();
   const [notes, setNotes] = useState<HrNote[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,7 +27,7 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
       const { notes } = await getMyNotes(projectId);
       setNotes(notes);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to load notes");
+      addToast("error", err instanceof Error ? err.message : t("hr.notes-load-failed"));
     }
   }, [projectId, addToast]);
 
@@ -40,7 +43,7 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
       setText("");
       await reload();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to add note");
+      addToast("error", err instanceof Error ? err.message : t("hr.notes-add-failed"));
     } finally {
       setBusy(false);
     }
@@ -51,22 +54,27 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
       await deleteNote(projectId, noteId);
       await reload();
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to delete note");
+      addToast("error", err instanceof Error ? err.message : t("hr.notes-delete-failed"));
     }
   };
 
   return (
-    <Modal title="Private notes" onClose={onClose}>
+    <Modal title={t("hr.notes-title")} onClose={onClose}>
       <div className="notes-body">
-        <p className="muted">Notes are visible only to you — never to the candidate.</p>
+        <p className="muted">{t("hr.notes-desc")}</p>
         <ul className="notes-list">
-          {notes.length === 0 && <p className="empty-hint">No notes yet.</p>}
+          {notes.length === 0 && <p className="empty-hint">{t("hr.no-notes")}</p>}
           {notes.map((n) => (
             <li key={n.id} className="note-item">
               <p className="note-text">{n.text}</p>
               <span className="muted">{new Date(n.createdAt).toLocaleString()}</span>
-              <button className="icon-btn" title="Delete note" onClick={() => void remove(n.id)}>
-                🗑
+              <button
+                className="icon-btn"
+                title={t("hr.delete-note")}
+                aria-label={t("hr.delete-note")}
+                onClick={() => void remove(n.id)}
+              >
+                <Icon name="trash" size={15} />
               </button>
             </li>
           ))}
@@ -75,10 +83,10 @@ export function NotesPanel({ projectId, onClose }: { projectId: string; onClose:
           rows={3}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add a private note about this candidate…"
+          placeholder={t("hr.notes-placeholder")}
         />
         <button className="btn btn-primary" onClick={() => void submit()} disabled={busy || !text.trim()}>
-          Add note
+          {t("hr.add-note")}
         </button>
       </div>
     </Modal>
@@ -98,6 +106,7 @@ export function CandidateViewModal({
   onNotes: () => void;
 }) {
   const addToast = useStore((s) => s.addToast);
+  const { t } = useI18n();
   const [detail, setDetail] = useState<HrCandidateDetail | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -114,8 +123,8 @@ export function CandidateViewModal({
           setHtml(converted.content ?? "");
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load CV");
-        addToast("error", err instanceof Error ? err.message : "Failed to load CV");
+        setError(err instanceof Error ? err.message : t("hr.cv-load-failed"));
+        addToast("error", err instanceof Error ? err.message : t("hr.cv-load-failed"));
       }
     })();
   }, [item.projectId, addToast]);
@@ -123,7 +132,7 @@ export function CandidateViewModal({
   return (
     <Modal title={`${item.ownerName} — ${item.title}`} onClose={onClose} wide>
       {error && <p className="error-text">{error}</p>}
-      {!detail && !error && <p className="muted">Loading…</p>}
+      {!detail && !error && <p className="muted">{t("hr.loading")}</p>}
       {detail && (
         <>
           <div className="cv-head">
@@ -140,16 +149,16 @@ export function CandidateViewModal({
               </div>
             )}
           </div>
-          {html === null && !error && <p className="muted">Rendering…</p>}
+          {html === null && !error && <p className="muted">{t("hr.rendering")}</p>}
           {html !== null && <div className="cv-content" dangerouslySetInnerHTML={{ __html: html }} />}
         </>
       )}
       <div className="modal-actions">
         <button className="btn" onClick={onNotes}>
-          Notes
+          {t("hr.notes")}
         </button>
         <button className="btn btn-primary" onClick={onMessage}>
-          Message candidate
+          {t("hr.message-candidate")}
         </button>
       </div>
     </Modal>

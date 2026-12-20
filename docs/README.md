@@ -24,6 +24,7 @@ APIs, Google Gemini, or local models such as Ollama).
 | [oauth.md](oauth.md) | **Social sign-in**: Google / Microsoft / Apple setup guides, local runbook, mobile integration, adding new providers |
 | [testing.md](testing.md) | **Testing**: what each suite covers, how to run it, how to add tests, coverage gaps |
 | [deployment.md](deployment.md) | **Web release & mobile apps**: HTTPS/reverse proxy, production checklist, EAS builds for iOS/Android |
+| [desktop-packaging.md](desktop-packaging.md) | **Desktop app**: Electron shell, macOS `.dmg`/`.zip`, Windows NSIS `.exe`, Linux `.deb`/`.tar.gz`, CI matrix |
 | [development.md](development.md) | Monorepo layout, scripts, testing, adding features, Docker |
 
 ## Quick start
@@ -78,22 +79,27 @@ Full instructions: [getting-started.md](getting-started.md).
 - **HR workspace** — search & filter published CVs, view them, add private
   notes, shortlist candidates, and message them in-app (emails are never
   exposed). See [security-and-collaboration.md](security-and-collaboration.md).
-- **Web + mobile** — the API authenticates browsers with httpOnly cookies and
-  native apps with bearer tokens; an Expo app in `apps/mobile` covers login,
-  catalogue, editing/publish/history, HR search and messaging. Release
-  instructions: [deployment.md](deployment.md).
-- **AI assistant** — a chat panel with quick actions (summarize, outline,
-  stats, **translate to any of 19 languages**, **adapt the CV to a pasted job
-  advertisement without inventing anything**) that works **offline** out of
-  the box, or connects to OpenAI-compatible endpoints (OpenAI, Ollama, LM
-  Studio, vLLM, ...) and Google Gemini. **Every tool's main prompt is
-  editable** from the assistant panel. API keys are stored locally and never
+- **Web + mobile + desktop** — the API authenticates browsers with httpOnly
+  cookies and native apps with bearer tokens; an Expo app in `apps/mobile`
+  covers login, catalogue, editing/publish/history, HR search and messaging,
+  and an Electron desktop shell (`apps/desktop`) packages native installers for
+  macOS, Windows and Linux. Release instructions: [deployment.md](deployment.md)
+  and [desktop-packaging.md](desktop-packaging.md).
+- **AI assistant** — the Interview Assistant provider catalogue (internal
+  offline, OpenAI, Gemini, DeepSeek, Anthropic Claude, OpenRouter, Groq,
+  Mistral, xAI Grok, Ollama, LM Studio, custom OpenAI-compatible) with quick
+  actions (summarize, outline, stats, **translate to any of 19 languages**,
+  **adapt the CV to a pasted job advertisement without inventing anything**,
+  **apply a CV template**, improve, cover letter, ATS check). **Every tool's
+  main prompt and the system prompt are editable** from the UI, Settings has a
+  **Test connection** button, and up to **4 open documents** are attached to
+  every AI request. API keys are stored locally and never
   exposed back to the UI.
 - **Local-first** — everything runs on your machine; data lives in `./data`.
 - **UI library** — `packages/ui` provides the shared single-UI components
   (Button, Badge, Chip, Logo) and their stylesheet (palettes + component
   classes), with a WCAG-contrast test guarding both themes. The app imports
   it once; page styles stay in `apps/web`.
-- **Themes** — dark (teal) and light (pistachio) palettes with a header menu
+- **Themes** — dark (deep navy) and light (blue-tinted) CV Plus palettes with a header menu
 to toggle / select / follow the OS, applied without a flash on first paint;
 the web layout adapts to phones, tablets and desktops.

@@ -111,8 +111,13 @@ describe("styles.css mirrors the design tokens (drift guard)", () => {
     expectVar("--overlay", p.overlay);
   });
 
-  it("uses distinct named hues (teal dark vs pistachio light)", () => {
+  it("uses distinct named hues (navy dark vs blue-tinted light)", () => {
     expect(palettes.dark.accent.toLowerCase()).not.toBe(palettes.light.accent.toLowerCase());
+  });
+
+  it("keeps a warm-blue CV Plus identity (not Interview Assistant teal)", () => {
+    expect(palettes.dark.accent.toLowerCase()).toBe("#6cb6ff");
+    expect(palettes.light.accent.toLowerCase()).toBe("#1b63b8");
   });
 });
 

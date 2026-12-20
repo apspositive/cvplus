@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — Curriculum Vitae</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Source Sans Pro", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #2b2b2b; background: #f4f7f7; }
+    .page { max-width: 210mm; margin: 24px auto; padding: 14mm 15mm; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12); }
+    header { margin-bottom: 1.1rem; }
+    h1 { margin: 0; font-size: 27pt; font-weight: 700; letter-spacing: -0.01em; color: #0f766e; }
+    .headline { margin: 0.25rem 0 0.45rem; font-size: 10.5pt; font-weight: 600; color: #374151; }
+    .contact { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; font-size: 9pt; color: #4b5563; }
+    .contact a { color: #0f766e; text-decoration: none; }
+    h2 { margin: 1.05rem 0 0.4rem; padding-bottom: 0.25rem; border-bottom: 1.5px solid #0f766e; font-size: 10.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #0f766e; }
+    .entry { margin-bottom: 0.7rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+    .entry-title { font-weight: 700; color: #111827; }
+    .entry-meta { font-size: 9pt; color: #6b7280; white-space: nowrap; }
+    .entry-sub { font-size: 9.5pt; color: #0f766e; font-weight: 600; }
+    p { margin: 0.35rem 0; }
+    ul { margin: 0.25rem 0 0; padding-left: 1.15rem; }
+    li { margin: 0.15rem 0; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 1.5rem; }
+    @media print {
+      body { background: #fff; font-size: 9.5pt; }
+      .page { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Your Name</h1>
+      <div class="headline">Your Headline — e.g. Senior Software Engineer</div>
+      <div class="contact">
+        <span>City, Country</span>
+        <a href="mailto:you@example.com">you@example.com</a>
+        <span>+1 234 567 890</span>
+        <a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a>
+        <a href="https://github.com/yourname">github.com/yourname</a>
+      </div>
+    </header>
+
+    <section>
+      <h2>Summary</h2>
+      <p>Short professional summary (2–3 sentences) describing your experience, strengths and the kind of role you are targeting.</p>
+    </section>
+
+    <section>
+      <h2>Experience</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Job Title — Company Name</span><span class="entry-meta">Month YYYY – Present</span></div>
+        <div class="entry-sub">City, Country</div>
+        <ul>
+          <li>Achievement or responsibility with a concrete outcome.</li>
+          <li>Another achievement, quantified where possible.</li>
+        </ul>
+      </div>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Previous Job Title — Previous Company</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+        <div class="entry-sub">City, Country</div>
+        <ul>
+          <li>Relevant achievement or responsibility.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Education</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Degree — University Name</span><span class="entry-meta">Year – Year</span></div>
+        <div class="entry-sub">City, Country</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Skills</h2>
+      <div class="two-col">
+        <div><strong>Languages:</strong> ...</div>
+        <div><strong>Frameworks:</strong> ...</div>
+        <div><strong>Tools:</strong> ...</div>
+        <div><strong>Soft skills:</strong> ...</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Selected Projects</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Project Name</span><span class="entry-meta">link</span></div>
+        <ul>
+          <li>What it does, the technologies used and the measurable result.</li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

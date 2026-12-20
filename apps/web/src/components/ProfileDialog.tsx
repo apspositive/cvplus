@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { User } from "@cvgood/shared";
 import Modal from "./Modal";
 import { useStore } from "../store/useStore";
+import { useI18n } from "../i18n";
 
 function parseList(value: string): string[] {
   return value.split(",").map((s) => s.trim()).filter(Boolean);
@@ -14,6 +15,7 @@ function formatList(items: string[]): string {
 /** Edit the signed-in user's display name and candidate profile. */
 export default function ProfileDialog({ user, onClose }: { user: User; onClose: () => void }) {
   const updateProfile = useStore((s) => s.updateProfile);
+  const { t } = useI18n();
   const [name, setName] = useState(user.name);
   const [headline, setHeadline] = useState(user.profile.headline);
   const [skills, setSkills] = useState(formatList(user.profile.skills));
@@ -37,41 +39,41 @@ export default function ProfileDialog({ user, onClose }: { user: User; onClose: 
   };
 
   return (
-    <Modal title="Profile" onClose={onClose}>
+    <Modal title={t("profile.title")} onClose={onClose}>
       <div className="profile-form">
         <p className="muted">
-          Your profile is shown to HRs in search results — but only on CVs you explicitly publish.
+          {t("profile.desc")}
         </p>
         <label className="field">
-          <span>Name</span>
+          <span>{t("profile.name")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field">
-          <span>Headline</span>
-          <input value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="e.g. Full-stack engineer, 6 years" />
+          <span>{t("profile.headline")}</span>
+          <input value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder={t("profile.headline-placeholder")} />
         </label>
         <label className="field">
-          <span>Skills (comma separated)</span>
-          <input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder="TypeScript, React, Python" />
+          <span>{t("profile.skills")}</span>
+          <input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t("profile.skills-placeholder")} />
         </label>
         <label className="field">
-          <span>Location</span>
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Berlin" />
+          <span>{t("profile.location")}</span>
+          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t("profile.location-placeholder")} />
         </label>
         <label className="field">
-          <span>Tags (comma separated)</span>
-          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="backend, ai" />
+          <span>{t("profile.tags")}</span>
+          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("profile.tags-placeholder")} />
         </label>
         <label className="field">
-          <span>Bio</span>
+          <span>{t("profile.bio")}</span>
           <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
         </label>
         <div className="modal-actions">
           <button className="btn" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button className="btn btn-primary" onClick={() => void save()} disabled={busy}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? t("common.saving") : t("common.save")}
           </button>
         </div>
       </div>

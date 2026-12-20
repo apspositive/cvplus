@@ -211,3 +211,21 @@ export function setUserRole(id: string, role: UserRole): User {
   writeStored(raw);
   return toPublic(raw);
 }
+
+/**
+ * Repair a seeded/demo account in place (used by demo seeding so advertised
+ * demo credentials keep working even if an older build or manual edit left a
+ * different password, role or display name in the data directory).
+ */
+export function updateUserCredentials(
+  id: string,
+  patch: { passwordHash?: string; role?: UserRole; name?: string },
+): User {
+  const raw = readStored(id);
+  if (!raw) throw new HttpError(404, "User not found");
+  if (patch.passwordHash !== undefined) raw.passwordHash = patch.passwordHash;
+  if (patch.role !== undefined) raw.role = patch.role;
+  if (patch.name !== undefined) raw.name = patch.name.trim() || raw.name;
+  writeStored(raw);
+  return toPublic(raw);
+}

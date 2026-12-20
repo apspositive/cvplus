@@ -1,13 +1,16 @@
 /**
  * CVgood design tokens — the single source of truth for the look & feel.
  *
- * The web app mirrors these as CSS custom properties in `apps/web/src/styles.css`
- * (static palettes under `:root` / `:root[data-theme=...]` — see the drift-guard
- * test in `apps/web/src/test/theme.test.ts`); the mobile app can consume the raw
- * palette objects. Adding a new theme = adding a palette + a `ThemeName` entry
- * here, then the matching CSS block + docs.
+ * The web app mirrors these as CSS custom properties in `@cvgood/ui`'s
+ * stylesheet (static palettes under `:root` / `:root[data-theme="light"]` —
+ * see the drift-guard test in `apps/web/src/test/theme.test.tsx`); the mobile
+ * app can consume the raw palette objects. Adding a new theme = adding a
+ * palette + a `ThemeName` entry here, then the matching CSS block + docs.
  *
- * Named themes: dark = teal, light = pistachio.
+ * Palette identity: CV Plus is the warm-blue product (navy chrome, sky-blue
+ * accent, light = blue-tinted surfaces). Interview Assistant keeps its teal
+ * palette — the two products live side by side in the Second Life store.
+ * Same glass cards, radii and 45° pinstriped background as Interview Assistant.
  */
 
 export type ThemeName = "light" | "dark";
@@ -15,6 +18,8 @@ export type ThemeName = "light" | "dark";
 export interface Palette {
   /** App background. */
   bg: string;
+  /** Recessed surface (code / inline panels). */
+  surface: string;
   /** Panel / card background. */
   panel: string;
   /** Raised surfaces (menus, dialogs, hovers). */
@@ -32,7 +37,7 @@ export interface Palette {
   accentDim: string;
   /**
    * Fill color for primary buttons and filled badges. In dark mode this is a
-   * deeper teal than `accent` so a white label keeps WCAG AA contrast.
+   * deeper blue than `accent` so a white label keeps WCAG AA contrast.
    */
   accentStrong: string;
   /** Text color placed ON top of `accentStrong` (primary button label). */
@@ -57,51 +62,53 @@ export interface Palette {
 }
 
 export const dark: Palette = {
-  bg: "#0f1616",
-  panel: "#16201f",
-  raised: "#1d2b2a",
-  hover: "#243432",
-  border: "#2f423f",
-  text: "#e6efee",
-  muted: "#9db0ad",
-  accent: "#14b8a6",
-  accentDim: "rgba(20,184,166,0.16)",
-  accentStrong: "#0f766e",
+  bg: "#071426",
+  surface: "#0b1c33",
+  panel: "#0f2540",
+  raised: "#153354",
+  hover: "#1e4470",
+  border: "#27496e",
+  text: "#e8f1fb",
+  muted: "#9db4cf",
+  accent: "#6cb6ff",
+  accentDim: "rgba(108,182,255,0.16)",
+  // Deep blue fill so the white primary-button label keeps WCAG AA contrast.
+  accentStrong: "#1f5fa8",
   accentContrast: "#ffffff",
-  danger: "#f07168",
-  dangerDim: "rgba(240,113,104,0.14)",
-  dangerContrast: "#0f1616",
-  success: "#4fae6e",
-  codeBg: "#16201f",
-  codeText: "#e6efee",
-  toastBg: "#1d2b2a",
-  focus: "#14b8a6",
-  overlay: "rgba(0,0,0,0.6)",
+  danger: "#f87171",
+  dangerDim: "rgba(248,113,113,0.14)",
+  dangerContrast: "#071426",
+  success: "#4ade80",
+  codeBg: "#0b1c33",
+  codeText: "#e8f1fb",
+  toastBg: "#153354",
+  focus: "#6cb6ff",
+  overlay: "rgba(0,0,0,0.65)",
 };
 
 export const light: Palette = {
-  bg: "#e7eedb",
-  panel: "#f2f6ea",
-  raised: "#f7faf2",
-  hover: "#dfe8d1",
-  border: "#c9d6b8",
-  text: "#24301f",
-  muted: "#5f6f52",
-  // Deep enough green for WCAG AA (>= 4.5) as link text, button labels and
-  // badge text on the pistachio surfaces (verified in packages/ui tests).
-  accent: "#466e24",
-  accentDim: "rgba(70,110,36,0.13)",
-  accentStrong: "#466e24",
+  bg: "#f2f7fd",
+  surface: "#f8fbff",
+  panel: "#ffffff",
+  raised: "#ffffff",
+  hover: "#e6f0fb",
+  border: "#c9d9ee",
+  text: "#10243d",
+  muted: "#516a86",
+  // Deep enough blue for WCAG AA on the blue-tinted surfaces.
+  accent: "#1b63b8",
+  accentDim: "rgba(27,99,184,0.12)",
+  accentStrong: "#1b63b8",
   accentContrast: "#ffffff",
-  danger: "#a33d36",
-  dangerDim: "rgba(163,61,54,0.12)",
+  danger: "#be3a2b",
+  dangerDim: "rgba(190,58,43,0.12)",
   dangerContrast: "#ffffff",
-  success: "#3c7d4e",
-  codeBg: "#e9f0de",
-  codeText: "#24301f",
-  toastBg: "#f2f6ea",
-  focus: "#466e24",
-  overlay: "rgba(30,40,20,0.4)",
+  success: "#0f8a55",
+  codeBg: "#f8fbff",
+  codeText: "#10243d",
+  toastBg: "#ffffff",
+  focus: "#1b63b8",
+  overlay: "rgba(7,20,38,0.35)",
 };
 
 export const palettes: Record<ThemeName, Palette> = { light, dark };
@@ -119,9 +126,9 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 6,
-  md: 8,
-  lg: 12,
+  sm: 8,
+  md: 12,
+  lg: 20,
 } as const;
 
 export const fontSize = {
@@ -150,6 +157,7 @@ export const shadow = {
 export function cssVars(p: Palette): Record<string, string> {
   return {
     "--bg": p.bg,
+    "--bg-surface": p.surface,
     "--bg-panel": p.panel,
     "--bg-raised": p.raised,
     "--bg-hover": p.hover,

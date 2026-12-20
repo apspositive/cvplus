@@ -23,6 +23,8 @@ export interface ConverterClient {
   extractText(req: ExtractTextRequest): Promise<ExtractTextResult>;
   textToMarkdown(text: string): Promise<{ content: string; warnings: string[] }>;
   tags(text: string): Promise<{ tags: string[] }>;
+  /** Rendered page count + extractable text length of a PDF (base64). */
+  pdfInfo(base64: string): Promise<{ pages: number; text_len: number; has_text: boolean }>;
   tools(): Promise<ToolsInfo>;
   health(): Promise<{ reachable: boolean; error?: string; status?: string; version?: string }>;
 }
@@ -82,6 +84,7 @@ export const converterClient: ConverterClient = {
   extractText: (req) => converterFetch("/extract-text", jsonPost(req), TIMEOUT_CONVERT),
   textToMarkdown: (text) => converterFetch("/convert/text-to-markdown", jsonPost({ text }), TIMEOUT_PARSE),
   tags: (text) => converterFetch("/convert/tags", jsonPost({ text }), TIMEOUT_PARSE),
+  pdfInfo: (base64) => converterFetch("/pdf/info", jsonPost({ base64 }), TIMEOUT_CONVERT),
   tools: () => converterFetch("/tools", { method: "GET", headers: { accept: "application/json" } }, TIMEOUT_PARSE),
 
   async health() {

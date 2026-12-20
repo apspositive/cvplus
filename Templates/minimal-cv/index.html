@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your Name — CV</title>
+  <style>
+    @page { size: A4; margin: 18mm; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10pt; font-weight: 300; line-height: 1.65; color: #374151; background: #f5f5f4; }
+    .page { max-width: 210mm; margin: 24px auto; padding: 18mm 20mm; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08); }
+    header { margin-bottom: 1.4rem; }
+    h1 { margin: 0; font-size: 21pt; font-weight: 400; letter-spacing: 0.02em; color: #111827; }
+    .contact { margin-top: 0.35rem; font-size: 9pt; color: #6b7280; }
+    .contact a { color: #374151; text-decoration: none; }
+    h2 { margin: 1.5rem 0 0.5rem; padding-bottom: 0.3rem; border-bottom: 1px solid #e5e7eb; font-size: 8.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.16em; color: #6b7280; }
+    .entry { margin-bottom: 0.9rem; }
+    .entry-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+    .entry-title { font-weight: 500; color: #111827; }
+    .entry-meta { font-size: 8.8pt; color: #9ca3af; white-space: nowrap; }
+    .entry-sub { font-size: 9pt; color: #6b7280; }
+    p { margin: 0.35rem 0; }
+    ul { margin: 0.25rem 0 0; padding-left: 1.05rem; }
+    li { margin: 0.18rem 0; }
+    @media print {
+      body { background: #fff; font-size: 9.6pt; }
+      .page { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>Your Name</h1>
+      <div class="contact">
+        City, Country · <a href="mailto:you@example.com">you@example.com</a> · +1 234 567 890 ·
+        <a href="https://linkedin.com/in/yourname">linkedin.com/in/yourname</a>
+      </div>
+    </header>
+
+    <section>
+      <h2>About</h2>
+      <p>Two quiet sentences on who you are and the work you do best.</p>
+    </section>
+
+    <section>
+      <h2>Experience</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Job Title — Company Name</span><span class="entry-meta">Month YYYY – Present</span></div>
+        <div class="entry-sub">City, Country</div>
+        <ul>
+          <li>Concise achievement, one line.</li>
+          <li>Another concise achievement.</li>
+        </ul>
+      </div>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Previous Job Title — Previous Company</span><span class="entry-meta">Month YYYY – Month YYYY</span></div>
+        <div class="entry-sub">City, Country</div>
+        <ul>
+          <li>Relevant achievement or responsibility.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Education</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Degree — University Name</span><span class="entry-meta">Year – Year</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Skills</h2>
+      <p>Skill one · Skill two · Skill three · Skill four · Skill five</p>
+    </section>
+
+    <section>
+      <h2>Projects</h2>
+      <div class="entry">
+        <div class="entry-head"><span class="entry-title">Project Name</span><span class="entry-meta">link</span></div>
+        <p>One line on what it is and why it matters.</p>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
